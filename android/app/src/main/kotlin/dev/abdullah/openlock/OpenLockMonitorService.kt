@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,9 +33,16 @@ class OpenLockMonitorService : Service() {
 
     private val leftAppAt = ConcurrentHashMap<String, Long>()
     @Volatile private var screenOffAt: Long = 0L
-    private var lastForegroundPkg: String? = null
-    private var lastLaunchedPkg: String? = null
-    private var lastLaunchAt: Long = 0L
+
+    /**
+     * The apps on screen, from the activity lifecycle events replayed since
+     * [eventsFrom]. Split screen and freeform windows show several apps at once,
+     * so every one of them is checked, not just the one that resumed last.
+     */
+    private val resumedActivities = HashSet<String>()
+    private var foregroundPackages: Set<String> = emptySet()
+    private var eventsFrom: Long = 0L
+    private val lastLaunchAt = HashMap<String, Long>()
 
     // The foreground app is only watched while the screen is on: with it
     // off, a lock launched for the app still on top would wake the display
@@ -70,6 +78,9 @@ class OpenLockMonitorService : Service() {
         super.onCreate()
         store = ConfigStore.get(this)
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        // An app resumed hours ago and never paused is still on screen, so the
+        // first replay starts at boot.
+        eventsFrom = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
@@ -99,24 +110,30 @@ class OpenLockMonitorService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun tick() {
-        val current = foregroundApp() ?: return
         val now = System.currentTimeMillis()
+        val previous = foregroundPackages
+        val current = refreshForeground(now)
+        foregroundPackages = current
 
         // Track departures from the foreground for the relock policy.
-        val previous = lastForegroundPkg
-        if (previous != null && previous != current) {
-            leftAppAt[previous] = now
+        for (pkg in previous) {
+            if (pkg !in current) leftAppAt[pkg] = now
         }
-        lastForegroundPkg = current
 
-        // Once the user is in an app, its hidden-notification backlog is stale —
-        // clear OpenLock's redacted notice for it. (No-op when the listener is
-        // off or nothing was hidden.)
-        OpenLockNotificationListenerService.onAppForegrounded(current)
+        // The lock is level-triggered: every app on screen is checked on every
+        // poll, so an app that stays visible after its lock screen went away
+        // without an unlock is locked again.
+        for (pkg in current) {
+            // Once the user is in an app, its hidden-notification backlog is stale —
+            // clear OpenLock's redacted notice for it. (No-op when the listener is
+            // off or nothing was hidden.)
+            OpenLockNotificationListenerService.onAppForegrounded(pkg)
+            // Never lock ourselves.
+            if (pkg != packageName) enforce(pkg, now)
+        }
+    }
 
-        // Never lock ourselves.
-        if (current == packageName) return
-
+    private fun enforce(current: String, now: Long) {
         // Uninstall protection: guard the OS screens about OpenLock itself
         // (App info, uninstall dialog, device-admin deactivation), as read by
         // OpenLockGuardAccessibilityService. Runs before the normal locked-app
@@ -129,13 +146,7 @@ class OpenLockMonitorService : Service() {
             // has turned off since.
             val unlockedAt = LockSession.unlockedAt(current)
             val stillUnlocked = unlockedAt != 0L && screenOffAt <= unlockedAt
-            if (!stillUnlocked &&
-                !(current == lastLaunchedPkg && now - lastLaunchAt < RELAUNCH_GUARD_MS)
-            ) {
-                lastLaunchedPkg = current
-                lastLaunchAt = now
-                launchLock(current)
-            }
+            if (!stillUnlocked) launchLockOnce(current, now)
             return
         }
 
@@ -154,13 +165,15 @@ class OpenLockMonitorService : Service() {
             screenOffAt = screenOffAt,
             now = now,
         )
-        if (!shouldLock) return
+        if (shouldLock) launchLockOnce(current, now)
+    }
 
-        // Debounce so we don't stack multiple lock screens for the same app.
-        if (current == lastLaunchedPkg && now - lastLaunchAt < RELAUNCH_GUARD_MS) return
-        lastLaunchedPkg = current
-        lastLaunchAt = now
-        launchLock(current)
+    /** Shows the lock unless one is already up for [pkg] or was launched a moment ago. */
+    private fun launchLockOnce(pkg: String, now: Long) {
+        if (LockSession.isShownFor(pkg)) return
+        if (now - (lastLaunchAt[pkg] ?: 0L) < RELAUNCH_GUARD_MS) return
+        lastLaunchAt[pkg] = now
+        launchLock(pkg)
     }
 
     private fun launchLock(packageName: String) {
@@ -172,20 +185,28 @@ class OpenLockMonitorService : Service() {
         runCatching { startActivity(intent) }
     }
 
-    /** The latest foreground package. */
-    private fun foregroundApp(): String? {
-        val end = System.currentTimeMillis()
-        val begin = end - LOOKBACK_MS
-        val events = usageStatsManager.queryEvents(begin, end)
-        var pkg: String? = null
+    /**
+     * Replays the lifecycle events since the last poll into [resumedActivities]
+     * and returns the packages with an activity on screen. Replaying from the
+     * last event's own timestamp is safe: applying an event twice leaves the
+     * same set.
+     */
+    private fun refreshForeground(now: Long): Set<String> {
+        val events = usageStatsManager.queryEvents(eventsFrom, now)
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND) {
-                pkg = event.packageName
+            val activity = "${event.packageName}/${event.className.orEmpty()}"
+            when (event.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> resumedActivities.add(activity)
+                UsageEvents.Event.ACTIVITY_PAUSED,
+                UsageEvents.Event.ACTIVITY_STOPPED,
+                ACTIVITY_DESTROYED,
+                -> resumedActivities.remove(activity)
             }
+            eventsFrom = maxOf(eventsFrom, event.timeStamp)
         }
-        return pkg
+        return resumedActivities.mapTo(HashSet()) { it.substringBefore('/') }
     }
 
     private fun buildNotification(): Notification {
@@ -234,8 +255,9 @@ class OpenLockMonitorService : Service() {
 
         private const val CHANNEL_ID = "openlock_monitor"
         private const val NOTIFICATION_ID = 4711
+        /** UsageEvents.Event.ACTIVITY_DESTROYED, which the SDK does not expose. */
+        private const val ACTIVITY_DESTROYED = 24
         private const val POLL_INTERVAL_MS = 300L
-        private const val LOOKBACK_MS = 10_000L
         private const val RELAUNCH_GUARD_MS = 1_500L
     }
 }

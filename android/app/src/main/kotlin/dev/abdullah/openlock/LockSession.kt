@@ -9,6 +9,14 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object LockSession {
     private val unlockedAt = ConcurrentHashMap<String, Long>()
+    private val shown: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The lock screen for [packageName] is on screen right now. */
+    fun setShown(packageName: String, isShown: Boolean) {
+        if (isShown) shown.add(packageName) else shown.remove(packageName)
+    }
+
+    fun isShownFor(packageName: String): Boolean = packageName in shown
 
     fun markUnlocked(packageName: String) {
         unlockedAt[packageName] = System.currentTimeMillis()
