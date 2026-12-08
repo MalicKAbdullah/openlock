@@ -90,7 +90,7 @@ Future<void> _loadFonts() async {
 
 class _NoUpdates implements IUpdateService {
   @override
-  Future<UpdateInfo?> check() async => null;
+  Future<UpdateCheck> check() async => const UpToDate();
   @override
   Future<bool> openDownload(UpdateInfo info) async => true;
 }
