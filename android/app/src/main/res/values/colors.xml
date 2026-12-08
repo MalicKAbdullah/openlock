@@ -3,8 +3,8 @@
     <!-- The native LockActivity window background before its views draw:
          LockPalette's light background here, its dark one in values-night. -->
     <color name="lockBackground">#FFF6F7F9</color>
-    <!-- OpenLock brand — cyan guard on graphite, used by the native
-         LockActivity's decoy cover. -->
+    <!-- OpenLock brand — cyan guard on graphite, used by the lock's
+         decoy cover. -->
     <color name="lockSurface">#FF12151A</color>
     <color name="lockAccent">#FF3FD0EE</color>
     <color name="lockOnAccent">#FF0A0C10</color>

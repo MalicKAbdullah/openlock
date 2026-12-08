@@ -3,7 +3,8 @@
     Uninstall-guard accessibility service: reads only window-state and
     window-content changes so the guard can see which app a Settings or
     package-installer screen is about. View ids are needed to recognise the
-    App info / device-admin header.
+    App info / device-admin header. Hosting the lock overlay window needs
+    no capability beyond being an accessibility service.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/guard_accessibility_description"

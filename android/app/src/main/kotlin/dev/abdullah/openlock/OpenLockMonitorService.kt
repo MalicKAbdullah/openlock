@@ -18,42 +18,42 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import java.util.Calendar
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Persistent foreground service that detects the current foreground app via
- * [UsageStatsManager] and throws up [LockActivity] over any locked app that is
- * not currently in an unlocked session (per relock policy + schedules).
+ * Persistent foreground service that keeps [LockOverlay] over every locked
+ * app on screen that is not in an unlocked session (per relock policy +
+ * schedules), and [LockActivity] beneath it.
+ * It learns which apps are on screen from [UsageStatsManager].
  */
 class OpenLockMonitorService : Service() {
 
     private lateinit var store: ConfigStore
     private lateinit var usageStatsManager: UsageStatsManager
+    private lateinit var tracker: ForegroundTracker
+    private lateinit var overlay: LockOverlay
     private val handler = Handler(Looper.getMainLooper())
 
-    private val leftAppAt = ConcurrentHashMap<String, Long>()
-    @Volatile private var screenOffAt: Long = 0L
+    private val onUnlocked: (String) -> Unit = { if (overlay.shownFor == it) overlay.hide() }
 
-    /**
-     * The apps on screen, from the activity lifecycle events replayed since
-     * [eventsFrom]. Split screen and freeform windows show several apps at once,
-     * so every one of them is checked, not just the one that resumed last.
-     */
-    private val resumedActivities = HashSet<String>()
+    private val leftAppAt = HashMap<String, Long>()
+    private var screenOffAt: Long = 0L
     private var foregroundPackages: Set<String> = emptySet()
-    private var eventsFrom: Long = 0L
-    private val lastLaunchAt = HashMap<String, Long>()
 
-    // The foreground app is only watched while the screen is on: with it
-    // off, a lock launched for the app still on top would wake the display
-    // (and polling would only spend battery). Turning it on resumes polling,
-    // so the lock appears as soon as the user can see the app.
+    /** The apps in view at the last poll. */
+    private var lastInView: Set<String> = emptySet()
+
+    // Apps are only watched while the screen is on; polling with it off would
+    // only spend battery. Turning it off relocks, so the lock goes up over
+    // the apps still on screen right away, not at the first poll after the
+    // screen is back on.
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
-                    screenOffAt = System.currentTimeMillis()
                     handler.removeCallbacks(poller)
+                    val now = System.currentTimeMillis()
+                    screenOffAt = now
+                    syncOverlay(now)
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     handler.removeCallbacks(poller)
@@ -80,7 +80,9 @@ class OpenLockMonitorService : Service() {
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         // An app resumed hours ago and never paused is still on screen, so the
         // first replay starts at boot.
-        eventsFrom = System.currentTimeMillis() - SystemClock.elapsedRealtime()
+        tracker = ForegroundTracker(System.currentTimeMillis() - SystemClock.elapsedRealtime())
+        overlay = LockOverlay(this)
+        LockSession.unlockListeners += onUnlocked
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
@@ -103,7 +105,9 @@ class OpenLockMonitorService : Service() {
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacks(poller)
-        runCatching { unregisterReceiver(screenReceiver) }
+        unregisterReceiver(screenReceiver)
+        LockSession.unlockListeners -= onUnlocked
+        overlay.destroy()
         super.onDestroy()
     }
 
@@ -111,102 +115,97 @@ class OpenLockMonitorService : Service() {
 
     private fun tick() {
         val now = System.currentTimeMillis()
-        val previous = foregroundPackages
         val current = refreshForeground(now)
         foregroundPackages = current
 
-        // Track departures from the foreground for the relock policy.
-        for (pkg in previous) {
-            if (pkg !in current) leftAppAt[pkg] = now
+        // Track departures from the screen for the relock policy. An app
+        // leaves when it goes out of view, not when it is paused: the lock
+        // pauses every app beneath it without the user leaving any of them.
+        val inView = tracker.visiblePackages()
+        for (pkg in lastInView) {
+            if (pkg !in inView) leftAppAt[pkg] = now
         }
+        lastInView = inView
+        // Once the user is in an app, its hidden-notification backlog is stale —
+        // clear OpenLock's redacted notice for it. (No-op when the listener is
+        // off or nothing was hidden.)
+        for (pkg in current) OpenLockNotificationListenerService.onAppForegrounded(pkg)
 
-        // The lock is level-triggered: every app on screen is checked on every
-        // poll, so an app that stays visible after its lock screen went away
-        // without an unlock is locked again.
-        for (pkg in current) {
-            // Once the user is in an app, its hidden-notification backlog is stale —
-            // clear OpenLock's redacted notice for it. (No-op when the listener is
-            // off or nothing was hidden.)
-            OpenLockNotificationListenerService.onAppForegrounded(pkg)
-            // Never lock ourselves.
-            if (pkg != packageName) enforce(pkg, now)
+        syncOverlay(now)
+        // The lock is the overlay and the lock activity together: the
+        // activity is (re)started for as long as the locked app is on screen
+        // without it, and closed once the overlay is no longer up for its app.
+        val target = overlay.shownFor
+        val lockActivity = LockSession.lockActivity
+        if (lockActivity != null && lockActivity.lockedPackage != target) {
+            lockActivity.finish()
+        } else if (lockActivity == null && target != null && target in current) {
+            LockActivity.start(this, target)
         }
-    }
-
-    private fun enforce(current: String, now: Long) {
-        // Uninstall protection: guard the OS screens about OpenLock itself
-        // (App info, uninstall dialog, device-admin deactivation), as read by
-        // OpenLockGuardAccessibilityService. Runs before the normal locked-app
-        // check because Settings is not in the locked set.
-        if (store.pinHash() != null && store.preventUninstall() &&
-            GuardedScreen.isShowing(current)
-        ) {
-            // Respect an in-session unlock so the user can actually reach the
-            // deactivate screen after authenticating; re-lock once the screen
-            // has turned off since.
-            val unlockedAt = LockSession.unlockedAt(current)
-            val stillUnlocked = unlockedAt != 0L && screenOffAt <= unlockedAt
-            if (!stillUnlocked) launchLockOnce(current, now)
-            return
-        }
-
-        val locked = HashSet(store.lockedPackages())
-        locked.addAll(LockLogic.scheduledLockedPackages(store.schedules(), Calendar.getInstance()))
-        if (!locked.contains(current)) return
-
-        // No PIN configured yet → nothing to enforce.
-        if (store.pinHash() == null) return
-
-        val shouldLock = LockLogic.isLocked(
-            mode = store.relockMode(),
-            timeoutMinutes = store.relockTimeoutMinutes(),
-            unlockedAt = LockSession.unlockedAt(current),
-            leftAppAt = leftAppAt[current] ?: 0L,
-            screenOffAt = screenOffAt,
-            now = now,
-        )
-        if (shouldLock) launchLockOnce(current, now)
-    }
-
-    /** Shows the lock unless one is already up for [pkg] or was launched a moment ago. */
-    private fun launchLockOnce(pkg: String, now: Long) {
-        if (LockSession.isShownFor(pkg)) return
-        if (now - (lastLaunchAt[pkg] ?: 0L) < RELAUNCH_GUARD_MS) return
-        lastLaunchAt[pkg] = now
-        launchLock(pkg)
-    }
-
-    private fun launchLock(packageName: String) {
-        val intent = Intent(this, LockActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            putExtra(LockActivity.EXTRA_PACKAGE, packageName)
-        }
-        runCatching { startActivity(intent) }
     }
 
     /**
-     * Replays the lifecycle events since the last poll into [resumedActivities]
-     * and returns the packages with an activity on screen. Replaying from the
-     * last event's own timestamp is safe: applying an event twice leaves the
-     * same set.
+     * Puts the lock overlay where [LockLogic.lockTarget] says. Level-
+     * triggered: it runs on every poll against every app on screen, so no
+     * way of bringing a locked app on screen has to be noticed as it happens.
      */
+    private fun syncOverlay(now: Long) {
+        val shownFor = overlay.shownFor
+        val target = LockLogic.lockTarget(
+            shownFor = shownFor,
+            onScreen = foregroundPackages,
+            held = shownFor != null && LockSession.lockActivity?.lockedPackage == shownFor,
+            needsLock = { it != packageName && needsLock(it, now) },
+        )
+        if (target == null) overlay.hide() else overlay.show(target)
+    }
+
+    private fun needsLock(pkg: String, now: Long): Boolean {
+        // No PIN configured yet → nothing to enforce.
+        if (store.pinHash() == null) return false
+
+        // Uninstall protection: guard the OS screens about OpenLock itself
+        // (App info, uninstall dialog, device-admin deactivation), as read by
+        // OpenLockGuardAccessibilityService. Checked before the locked set
+        // because Settings is not in it.
+        if (store.preventUninstall() && GuardedScreen.isShowing(pkg)) {
+            // Respect an in-session unlock so the user can actually reach the
+            // deactivate screen after authenticating; re-lock once the screen
+            // has turned off since.
+            val unlockedAt = LockSession.unlockedAt(pkg)
+            return unlockedAt == 0L || screenOffAt > unlockedAt
+        }
+
+        val locked = store.lockedPackages().contains(pkg) ||
+            LockLogic.scheduledLockedPackages(store.schedules(), Calendar.getInstance())
+                .contains(pkg)
+        return locked && LockLogic.isLocked(
+            mode = store.relockMode(),
+            timeoutMinutes = store.relockTimeoutMinutes(),
+            unlockedAt = LockSession.unlockedAt(pkg),
+            leftAppAt = leftAppAt[pkg] ?: 0L,
+            screenOffAt = screenOffAt,
+            now = now,
+        )
+    }
+
+    /** Feeds the lifecycle events since the last poll to [tracker]; returns the apps on screen. */
     private fun refreshForeground(now: Long): Set<String> {
-        val events = usageStatsManager.queryEvents(eventsFrom, now)
+        val events = usageStatsManager.queryEvents(tracker.cursor, now)
         val event = UsageEvents.Event()
+        tracker.beginBatch()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            val activity = "${event.packageName}/${event.className.orEmpty()}"
-            when (event.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> resumedActivities.add(activity)
-                UsageEvents.Event.ACTIVITY_PAUSED,
-                UsageEvents.Event.ACTIVITY_STOPPED,
-                ACTIVITY_DESTROYED,
-                -> resumedActivities.remove(activity)
-            }
-            eventsFrom = maxOf(eventsFrom, event.timeStamp)
+            // The lock activity is the lock, not an app on screen.
+            if (event.className == LOCK_ACTIVITY) continue
+            tracker.accept(
+                event.timeStamp,
+                event.eventType,
+                event.packageName,
+                event.className.orEmpty(),
+            )
         }
-        return resumedActivities.mapTo(HashSet()) { it.substringBefore('/') }
+        return tracker.resumedPackages()
     }
 
     private fun buildNotification(): Notification {
@@ -255,9 +254,7 @@ class OpenLockMonitorService : Service() {
 
         private const val CHANNEL_ID = "openlock_monitor"
         private const val NOTIFICATION_ID = 4711
-        /** UsageEvents.Event.ACTIVITY_DESTROYED, which the SDK does not expose. */
-        private const val ACTIVITY_DESTROYED = 24
         private const val POLL_INTERVAL_MS = 300L
-        private const val RELAUNCH_GUARD_MS = 1_500L
+        private val LOCK_ACTIVITY = LockActivity::class.java.name
     }
 }

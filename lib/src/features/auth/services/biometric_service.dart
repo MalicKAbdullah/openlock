@@ -3,7 +3,7 @@ import 'package:openlock/src/core/interfaces/biometric_auth.dart';
 import 'package:openlock/src/core/storage_keys.dart';
 
 /// Optional biometric unlock for opening the OpenLock app itself. The PIN is
-/// always the source of truth (and is what the native LockActivity uses);
+/// always the source of truth (and is what the native lock uses);
 /// biometrics are only a convenience gate here, so no key material is stored —
 /// a successful prompt simply grants entry.
 final class BiometricService {

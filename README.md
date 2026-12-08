@@ -49,14 +49,19 @@ Most app lockers ask for sign-ups, show ads, or phone home with the list of apps
 
 ## 🧠 How it works
 
-OpenLock uses the standard, Play-acceptable technique for cross-app locking — **Usage Access + an overlay**, never an accessibility service:
+OpenLock uses the standard, Play-acceptable technique for cross-app locking — **Usage Access + an overlay**. Locking never needs an accessibility service; the optional one below only strengthens it:
 
-1. A lightweight **foreground service** watches which app is in the foreground using Android's `UsageStatsManager` (polling recent usage events).
-2. When a **locked** app comes to the front and isn't in an unlocked session (per your relock policy and schedules), OpenLock launches a native **lock screen** over it.
-3. The lock screen verifies your PIN against a stored **verifier hash** (never the raw PIN) entirely on-device, or accepts your **fingerprint** (the prompt auto-appears each time the lock screen shows, with the PIN pad always there as a fallback), then lets you through.
+1. A lightweight **foreground service** watches which apps are on screen using Android's `UsageStatsManager` (polling recent usage events). Every app the user can interact with counts: the full-screen app, each split-screen pane and each pop-up or freeform window.
+2. While a **locked** app is on screen and isn't in an unlocked session (per your relock policy and schedules), OpenLock keeps a native **lock screen** over the whole display: an overlay window, which sits above every app window however the system arranges them, with a lock activity beneath it for the screens on which Android hides app overlays.
+3. The lock screen verifies your PIN against a stored **verifier hash** (never the raw PIN) entirely on-device, or accepts your **fingerprint** (the prompt auto-appears each time the lock screen shows, with the PIN pad always there as a fallback), then lets you through, leaving a split-screen pair or pop-up window as it was.
 4. A **boot receiver** restarts the guard after a reboot.
 
 The main app (app picker, schedules, settings, onboarding) is Flutter with the shared Secure Suite design system; the on-top lock screen is native Kotlin for reliability.
+
+The lock covers a locked app wherever it is shown live. Two things are outside its reach:
+
+- **Recents previews.** The preview card of a locked app in the Recents screen is a snapshot Android takes of the app itself; another app cannot blank it. Opening the card brings up the lock.
+- **Overlay-hiding screens next to a locked app, without the accessibility service.** While a screen that hides app overlays (Settings, a permission dialog) is visible, only the lock activity is up. It covers a full-screen app and a split-screen pair, but a system that draws a pop-up window above every activity can show a locked app over it. With the optional **OpenLock uninstall guard** accessibility service on, the lock overlay is an accessibility overlay, which those screens cannot hide, and the gap is closed.
 
 > **Note:** Cross-app locking is **Android-only by platform design** — iOS does not allow one app to lock another. Real lock behavior requires granting the permissions below on a **physical device**; it cannot be exercised in an emulator or automated test.
 
@@ -66,7 +71,7 @@ An app lock is only as good as its resistance to being switched off. OpenLock of
 
 - **Enabling it** launches the system "activate device admin" dialog. Once OpenLock is an active device admin, **Android refuses to uninstall it** — the OS itself shows "This app is a device administrator and must be deactivated before you can uninstall."
 - **Turning it back off is auth-gated.** OpenLock will **only** deactivate device admin after a successful **PIN or fingerprint** check *inside the app*. There is no silent deactivation path in the UI — flip the toggle off, prove it's you, and only then is admin removed.
-- **Best-effort screen guard.** While protection is on, OpenLock also throws up the lock screen (PIN/biometric) over the OS screens about **OpenLock itself** that could be used to disable it — its **device-admin deactivation** screen, its **App info** page (however you reach it, including Settings search), and its **package-installer** uninstall dialog. Other apps' App info pages and uninstall dialogs are never guarded. The guard needs the optional **OpenLock uninstall guard** accessibility service (Settings → Security → Uninstall screen guard), which reads only Settings and package-installer windows to see which app they are about.
+- **Best-effort screen guard.** While protection is on, OpenLock also throws up the lock screen (PIN/biometric) over the OS screens about **OpenLock itself** that could be used to disable it — its **device-admin deactivation** screen, its **App info** page (however you reach it, including Settings search), and its **package-installer** uninstall dialog. Other apps' App info pages and uninstall dialogs are never guarded. The guard needs the optional **OpenLock uninstall guard** accessibility service (Settings → Security → Uninstall screen guard), which reads only Settings and package-installer windows to see which app they are about. While it is on, the same service also hosts the lock overlay window, keeping it above screens that hide app overlays; when the lock shows is still decided by Usage Access alone.
 
 ### Honest limits
 
@@ -99,7 +104,7 @@ OpenLock asks only for what cross-app locking genuinely needs, and explains each
 | **Display over other apps** (`SYSTEM_ALERT_WINDOW`) | To show the lock screen on top of a locked app, and to launch it reliably from the background on modern Android. |
 | **Foreground service** (`FOREGROUND_SERVICE` / `_SPECIAL_USE`) | To keep the guard running with an ongoing notification. |
 | **Notifications** (`POST_NOTIFICATIONS`) | To show the ongoing "protection active" notice (Android 13+). |
-| **Accessibility** (`BIND_ACCESSIBILITY_SERVICE`) | Optional — only for the **Prevent uninstall** screen guard. Reads Settings and package-installer windows to tell whether they are about OpenLock; nothing is stored or leaves the device. |
+| **Accessibility** (`BIND_ACCESSIBILITY_SERVICE`) | Optional — for the **Prevent uninstall** screen guard, and to keep the lock overlay above screens that hide app overlays. Reads Settings and package-installer windows to tell whether they are about OpenLock; nothing is stored or leaves the device. |
 | **Device administrator** (`BIND_DEVICE_ADMIN`) | Optional — only if you enable **Prevent uninstall**. Being an active device admin is what makes Android block the app's uninstall until you turn protection off with your PIN. |
 | **Ignore battery optimization** | Optional, but keeps the guard alive in the background on aggressive OEM ROMs. |
 | **Camera** | Optional — only used for silent intruder snapshots if you enable that feature. |

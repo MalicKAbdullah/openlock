@@ -4,8 +4,8 @@
          user under Settings → Special app access → Usage access). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions"/>
-    <!-- Draw the lock screen on top of other apps, and start it from the
-         background (overlay permission exempts background-activity-start). -->
+    <!-- Draw the lock screen in a window on top of other apps, and start
+         the lock activity from the background. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
     <!-- In-app update check (GitHub release lookup) — the only network use. -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -55,8 +55,9 @@
             </intent-filter>
         </activity>
 
-        <!-- The on-top lock screen shown over a locked app. Native for
-             reliability; dark + cyan to match the brand; FLAG_SECURE set in
+        <!-- The lock as a full-screen activity, up beneath the lock overlay:
+             it stays visible when a window that hides app overlays hides the
+             overlay, and hosts the biometric prompt. FLAG_SECURE set in
              code. Not exported — only OpenLock's own service launches it. -->
         <activity
             android:name=".LockActivity"
@@ -96,7 +97,9 @@
         <!-- Uninstall-guard accessibility service (optional). Lets the guard
              read which app a Settings / package-installer screen is about, so
              it locks only OpenLock's own App info, uninstall, and device-admin
-             screens. User grants it under Settings → Accessibility. -->
+             screens. While on it also hosts the lock overlay window, which
+             then stays above screens that hide app overlays. User grants it
+             under Settings → Accessibility. -->
         <service
             android:name=".OpenLockGuardAccessibilityService"
             android:exported="false"

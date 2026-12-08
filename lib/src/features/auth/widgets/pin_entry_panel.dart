@@ -11,7 +11,7 @@ import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
 /// shuffled to defeat shoulder-surfing.
 ///
 /// The dots shake each time [failures] changes (it stays still under reduced motion).
-/// The native lock overlay (`LockActivity.kt`) draws the same dots and keys.
+/// The native lock overlay (`LockScreen.kt`) draws the same dots and keys.
 class PinEntryPanel extends StatefulWidget {
   const PinEntryPanel({
     required this.onSubmit,

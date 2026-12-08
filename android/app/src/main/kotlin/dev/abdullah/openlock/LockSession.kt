@@ -1,25 +1,39 @@
 package dev.abdullah.openlock
 
+import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Shared, in-memory session state between [OpenLockMonitorService] and
- * [LockActivity]. Deliberately not persisted: unlocks live only for the
- * current boot/session so a reboot re-locks everything.
+ * Shared, in-memory session state between [OpenLockMonitorService], the lock
+ * overlay it shows and [LockActivity]. Deliberately not persisted: unlocks live
+ * only for the current boot/session so a reboot re-locks everything.
  */
 object LockSession {
     private val unlockedAt = ConcurrentHashMap<String, Long>()
-    private val shown: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** The lock screen for [packageName] is on screen right now. */
-    fun setShown(packageName: String, isShown: Boolean) {
-        if (isShown) shown.add(packageName) else shown.remove(packageName)
+    /** Told of every unlock, on the main thread, so the lock comes down at once. */
+    val unlockListeners = LinkedHashSet<(String) -> Unit>()
+
+    /**
+     * The [LockActivity] in front, while it is resumed. It covers (and so
+     * pauses) the app it locks, and the lock must stay up for that long.
+     */
+    var lockActivity: LockActivity? = null
+
+    private val attempts = HashMap<String, LockAttempts>()
+
+    /** The wrong-PIN count shared by the lock screens up for [packageName]. Main thread only. */
+    fun attempts(packageName: String): LockAttempts =
+        attempts.getOrPut(packageName) { LockAttempts(SystemClock::elapsedRealtime) }
+
+    /** Starts a new count as a lock goes up for [packageName]. Main thread only. */
+    fun resetAttempts(packageName: String) {
+        attempts.remove(packageName)
     }
-
-    fun isShownFor(packageName: String): Boolean = packageName in shown
 
     fun markUnlocked(packageName: String) {
         unlockedAt[packageName] = System.currentTimeMillis()
+        for (listener in unlockListeners.toList()) listener(packageName)
     }
 
     fun unlockedAt(packageName: String): Long = unlockedAt[packageName] ?: 0L

@@ -133,7 +133,7 @@ final class LockConfig {
       );
 
   /// The exact map handed to the native monitor. [pinHash]/[pinSalt] are the
-  /// PBKDF2 verifier the on-top LockActivity checks entered PINs against; they
+  /// PBKDF2 verifier the native lock checks entered PINs against; they
   /// live in secure storage and are merged in here at push time.
   Map<String, dynamic> toNativeMap({
     required String pinHash,

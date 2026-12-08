@@ -19,13 +19,17 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
-    <!-- The native on-top lock screen: opaque, no action bar, LockPalette's
+    <!-- LockActivity: opaque, no action bar, LockPalette's
          background for the device night mode (values-night overrides). -->
     <style name="LockTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/lockBackground</item>
         <item name="android:statusBarColor">@color/lockBackground</item>
         <item name="android:navigationBarColor">@color/lockBackground</item>
         <item name="android:windowNoTitle">true</item>
+        <!-- Opaque to the eye (the background above), translucent to the
+             system: the apps beneath stay in place instead of being stopped,
+             so a split-screen pair is still there after an unlock. -->
+        <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>

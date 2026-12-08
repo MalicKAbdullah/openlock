@@ -8,7 +8,7 @@ import 'package:cryptography/cryptography.dart';
 ///
 /// The raw PIN is never stored. We keep only `hash = PBKDF2(pin, salt)` plus
 /// the random [saltLength]-byte salt. The identical algorithm is implemented
-/// natively (Kotlin `PBKDF2WithHmacSHA256`) so the on-top LockActivity can
+/// natively (Kotlin `PBKDF2WithHmacSHA256`) so the native lock can
 /// verify the PIN entirely offline without any Dart runtime — the verifier
 /// hash and salt are the only PIN-derived values that ever cross the bridge.
 ///

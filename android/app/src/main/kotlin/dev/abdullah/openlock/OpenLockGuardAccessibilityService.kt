@@ -1,6 +1,7 @@
 package dev.abdullah.openlock
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -10,6 +11,11 @@ import android.view.accessibility.AccessibilityNodeInfo
  * UsageStats does not expose. It only publishes [GuardedScreen]; the monitor
  * service decides whether to lock. Window content is inspected in memory and
  * never stored or sent anywhere.
+ *
+ * While connected it also hosts the window of [LockOverlay], because only
+ * an accessibility service can add a window that stays above screens hiding
+ * app overlays. It lends the window and nothing else: when the lock is up,
+ * and for which app, is still decided by the monitor service alone.
  */
 class OpenLockGuardAccessibilityService : AccessibilityService() {
 
@@ -49,6 +55,16 @@ class OpenLockGuardAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        setHost(this)
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        setHost(null)
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         GuardedScreen.clear()
         super.onDestroy()
@@ -69,10 +85,22 @@ class OpenLockGuardAccessibilityService : AccessibilityService() {
         return out
     }
 
-    private companion object {
+    companion object {
         /** Settings and installer screens are far smaller; the cap bounds the
          *  walk on a pathological tree. */
-        const val MAX_NODES = 600
+        private const val MAX_NODES = 600
+
+        /** The service while the system has it connected. Main thread only. */
+        var connected: OpenLockGuardAccessibilityService? = null
+            private set
+
+        /** Told, on the main thread, when [connected] changes. */
+        val hostListeners = LinkedHashSet<() -> Unit>()
+
+        private fun setHost(service: OpenLockGuardAccessibilityService?) {
+            connected = service
+            for (listener in hostListeners.toList()) listener()
+        }
     }
 }
 
