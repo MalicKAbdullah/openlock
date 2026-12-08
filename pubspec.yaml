@@ -38,32 +38,32 @@ dependencies:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_crypto
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
   core_storage:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_storage
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
   core_lock:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_lock
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
   core_theme:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_theme
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
   core_ui:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_ui
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
   core_update:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_update
-      ref: be869646b86d9654a83fe8194d69d9acbe28fd7d
+      ref: f247c824de1c355526f1059512d8f9adb54cc429
 
 dev_dependencies:
   flutter_test:
