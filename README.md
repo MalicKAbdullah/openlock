@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🔒 OpenLock
+# 🔒 OpenLock: free, open-source app lock for Android
 
 ### Lock any app behind your PIN.
 
@@ -11,6 +11,9 @@ Pick the apps that matter and OpenLock guards them with a PIN or fingerprint —
 ![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-027DFD?style=flat-square&logo=flutter)
 ![Privacy](https://img.shields.io/badge/Data-Offline%20%26%20Encrypted-FBBF24?style=flat-square)
 ![Trackers](https://img.shields.io/badge/Trackers-0-FBBF24?style=flat-square)
+
+[![Get it on Offlyne](https://img.shields.io/badge/Get_it_on-Offlyne-007E9C?style=for-the-badge)](https://offlyne-store.vercel.app/openlock)
+[![Download APK](https://img.shields.io/github/v/release/MalicKAbdullah/openlock?label=Download%20APK&style=for-the-badge&color=007E9C)](https://github.com/MalicKAbdullah/openlock/releases/latest)
 
 </div>
 
