@@ -400,7 +400,11 @@ class EnforcementPlugin(private val activity: Activity) :
                     "manages, locks, or wipes your device.",
             )
         }
-        launch(intent)
+        // Settings' DeviceAdminAdd closes at once when started as a new task
+        // ("Cannot start ADD_DEVICE_ADMIN as a new task"), so it is started
+        // from this activity; the Settings screen re-reads the admin state on
+        // resume.
+        runCatching { activity.startActivityForResult(intent, REQ_DEVICE_ADMIN) }
     }
 
     private fun deactivateDeviceAdmin() {
@@ -420,5 +424,6 @@ class EnforcementPlugin(private val activity: Activity) :
         /** 40 dp at up to ~3.6x density, the largest the app list draws. */
         private const val ICON_SIZE_PX = 144
         private const val REQ_NOTIFICATIONS = 9021
+        private const val REQ_DEVICE_ADMIN = 9022
     }
 }
