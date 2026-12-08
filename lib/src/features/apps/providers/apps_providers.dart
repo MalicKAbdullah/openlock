@@ -7,10 +7,24 @@ import 'package:openlock/src/features/apps/services/app_list_filter.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 
-/// The launchable apps installed on the device, loaded once from native.
+/// The apps with a launcher icon, loaded once from native.
 final installedAppsProvider = FutureProvider<List<InstalledApp>>((ref) async {
   final apps = await ref.watch(enforcementBridgeProvider).getInstalledApps();
   PerfLog.mark('installed apps (${apps.length}) loaded');
+  return apps;
+});
+
+/// Whether the picker also lists system apps without a launcher icon.
+final showSystemAppsProvider = StateProvider<bool>((_) => false);
+
+/// The apps without a launcher icon, loaded from native the first time they
+/// are needed: they are the slower query and most users never lock one.
+final appsWithoutLauncherProvider = FutureProvider<List<InstalledApp>>((
+  ref,
+) async {
+  final apps =
+      await ref.watch(enforcementBridgeProvider).getAppsWithoutLauncher();
+  PerfLog.mark('apps without launcher (${apps.length}) loaded');
   return apps;
 });
 
@@ -39,15 +53,41 @@ final class AppListView {
 /// [AppListView] for the current apps, locked set and query. Recomputed only
 /// when one of those changes, not on every rebuild of the picker.
 final appListProvider = Provider<AsyncValue<AppListView>>((ref) {
-  final apps = ref.watch(installedAppsProvider);
+  final withLauncher = ref.watch(installedAppsProvider);
   final lockedPackages = ref.watch(
     configControllerProvider.select(
       (config) => (config.valueOrNull ?? LockConfig.empty).lockedPackages,
     ),
   );
   final query = ref.watch(appSearchQueryProvider);
-  return apps.whenData(
-    (apps) => AppListView(
+  final showSystemApps = ref.watch(showSystemAppsProvider);
+
+  // A lock on an app without a launcher icon is listed even with the option
+  // off, so those apps are loaded whenever the locked set holds one.
+  final launcherApps = withLauncher.asData?.value;
+  final launcherPackages = launcherApps?.map((a) => a.packageName).toSet();
+  final needsSystemApps = showSystemApps ||
+      (launcherPackages != null &&
+          lockedPackages.any((p) => !launcherPackages.contains(p)));
+  final withoutLauncher = needsSystemApps
+      ? ref.watch(appsWithoutLauncherProvider)
+      : const AsyncData(<InstalledApp>[]);
+
+  final failure = [withLauncher, withoutLauncher].whereType<AsyncError>();
+  if (failure.isNotEmpty) {
+    return AsyncError(failure.first.error, failure.first.stackTrace);
+  }
+  if (launcherApps == null || !withoutLauncher.hasValue) {
+    return const AsyncLoading();
+  }
+  final apps = AppListFilter.listed(
+    withLauncher: launcherApps,
+    withoutLauncher: withoutLauncher.requireValue,
+    showSystemApps: showSystemApps,
+    lockedPackages: lockedPackages,
+  );
+  return AsyncData(
+    AppListView(
       visible: AppListFilter.apply(
         apps: apps,
         lockedPackages: lockedPackages,

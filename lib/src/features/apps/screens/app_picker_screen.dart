@@ -94,9 +94,7 @@ class AppPickerScreen extends ConsumerWidget {
                   child: _AppTile(
                     app: app,
                     config: config,
-                    onToggle: () => ref
-                        .read(configControllerProvider.notifier)
-                        .toggleApp(app.packageName),
+                    onToggle: () => _toggle(context, ref, app, config),
                   ),
                 );
               },
@@ -108,6 +106,43 @@ class AppPickerScreen extends ConsumerWidget {
   }
 
   static const _headerCount = 5;
+
+  /// Locking an app that could lock the user out of the phone asks first;
+  /// unlocking never does.
+  Future<void> _toggle(
+    BuildContext context,
+    WidgetRef ref,
+    InstalledApp app,
+    LockConfig config,
+  ) async {
+    final risk = app.lockoutRisk;
+    if (risk != null && !config.lockedPackages.contains(app.packageName)) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Lock ${app.label}?'),
+          content: Text(
+            '${risk.description} Locking it can lock you out of your phone: '
+            'the lock screen would appear every time you use it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Lock anyway'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await ref
+        .read(configControllerProvider.notifier)
+        .toggleApp(app.packageName);
+  }
 
   Widget _header(
     BuildContext context,
@@ -135,7 +170,14 @@ class AppPickerScreen extends ConsumerWidget {
       case 2:
         return Padding(
           padding: const EdgeInsets.only(top: AppSpacing.smd),
-          child: _LockNewAppsTile(config: config),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LockNewAppsTile(config: config),
+              const SizedBox(height: AppSpacing.smd),
+              const _ShowSystemAppsTile(),
+            ],
+          ),
         );
       case 3:
         return Column(
@@ -272,6 +314,28 @@ class _LockNewAppsTile extends ConsumerWidget {
           subtitle: 'Guard apps you install later',
           trailing: Switch(value: config.lockNewApps, onChanged: set),
           onTap: () => set(!config.lockNewApps),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShowSystemAppsTile extends ConsumerWidget {
+  const _ShowSystemAppsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(showSystemAppsProvider);
+    void set(bool value) =>
+        ref.read(showSystemAppsProvider.notifier).state = value;
+    return RowGroup(
+      children: [
+        AppListRow(
+          leading: const IconBadge(icon: Icons.settings_applications_outlined),
+          title: 'Show system apps',
+          subtitle: 'Apps without a launcher icon',
+          trailing: Switch(value: shown, onChanged: set),
+          onTap: () => set(!shown),
         ),
       ],
     );

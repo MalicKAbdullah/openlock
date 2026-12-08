@@ -18,16 +18,27 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
   }
 
   @override
-  Future<List<InstalledApp>> getInstalledApps() async {
-    final raw = await _channel.invokeListMethod<Map<Object?, Object?>>(
-      'getInstalledApps',
-    );
+  Future<List<InstalledApp>> getInstalledApps() => _apps('getInstalledApps');
+
+  @override
+  Future<List<InstalledApp>> getAppsWithoutLauncher() =>
+      _apps('getAppsWithoutLauncher');
+
+  Future<List<InstalledApp>> _apps(String method) async {
+    final raw = await _channel.invokeListMethod<Map<Object?, Object?>>(method);
     return [
       for (final m in raw!)
         InstalledApp(
           packageName: m['packageName']! as String,
           label: m['label']! as String,
           versionCode: m['versionCode']! as int,
+          lockoutRisk: switch (m['lockoutRisk']) {
+            'home' => LockoutRisk.homeScreen,
+            'phone' => LockoutRisk.phone,
+            'settings' => LockoutRisk.settings,
+            null => null,
+            final other => throw StateError('Unknown lockout risk: $other'),
+          },
         ),
     ];
   }

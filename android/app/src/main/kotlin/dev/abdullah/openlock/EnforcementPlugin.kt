@@ -6,6 +6,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -18,6 +19,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -91,6 +93,7 @@ class EnforcementPlugin(private val activity: Activity) :
                 }
             }
             "getInstalledApps" -> replyFrom(appsExecutor, result) { installedApps() }
+            "getAppsWithoutLauncher" -> replyFrom(appsExecutor, result) { appsWithoutLauncher() }
             "getAppIcons" -> {
                 val apps = call.argument<List<Map<String, Any?>>>("apps").orEmpty()
                 replyFrom(appsExecutor, result) { appIcons(apps) }
@@ -171,6 +174,7 @@ class EnforcementPlugin(private val activity: Activity) :
         val pm = activity.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolveInfos = pm.queryIntentActivities(intent, 0)
+        val risks = lockoutRisks(pm)
         val seen = HashSet<String>()
         val apps = ArrayList<Map<String, Any?>>()
         for (info in resolveInfos) {
@@ -184,13 +188,7 @@ class EnforcementPlugin(private val activity: Activity) :
                 continue
             }
             val label = info.loadLabel(pm)?.toString() ?: pkg
-            apps.add(
-                mapOf(
-                    "packageName" to pkg,
-                    "label" to label,
-                    "versionCode" to PackageInfoCompat.getLongVersionCode(packageInfo),
-                ),
-            )
+            apps.add(appEntry(pkg, label, packageInfo, risks))
         }
         apps.sortWith(compareBy { (it["label"] as? String)?.lowercase() ?: "" })
         if (BuildConfig.DEBUG) {
@@ -201,6 +199,78 @@ class EnforcementPlugin(private val activity: Activity) :
             )
         }
         return apps
+    }
+
+    /**
+     * Apps with a screen but no launcher icon, such as Package Installer or
+     * Wallpaper & style. The monitor locks any package in the locked set, so
+     * these lock like any other app.
+     */
+    private fun appsWithoutLauncher(): List<Map<String, Any?>> {
+        val started = SystemClock.elapsedRealtime()
+        val pm = activity.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val withIcon = pm.queryIntentActivities(launcherIntent, 0)
+            .mapNotNullTo(HashSet()) { it.activityInfo?.packageName }
+        val risks = lockoutRisks(pm)
+        val apps = ArrayList<Map<String, Any?>>()
+        for (packageInfo in installedPackagesWithActivities(pm)) {
+            val pkg = packageInfo.packageName
+            if (pkg == activity.packageName || pkg in withIcon) continue
+            val appInfo = packageInfo.applicationInfo ?: continue
+            // Only a package that can show a screen can be in the foreground.
+            if (!appInfo.enabled || packageInfo.activities.isNullOrEmpty()) continue
+            apps.add(appEntry(pkg, pm.getApplicationLabel(appInfo).toString(), packageInfo, risks))
+        }
+        apps.sortWith(compareBy { (it["label"] as? String)?.lowercase() ?: "" })
+        if (BuildConfig.DEBUG) {
+            Log.d(
+                TAG,
+                "appsWithoutLauncher: ${apps.size} apps in " +
+                    "${SystemClock.elapsedRealtime() - started} ms",
+            )
+        }
+        return apps
+    }
+
+    private fun installedPackagesWithActivities(pm: PackageManager): List<PackageInfo> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getInstalledPackages(PackageManager.GET_ACTIVITIES)
+        }
+
+    private fun appEntry(
+        pkg: String,
+        label: String,
+        packageInfo: PackageInfo,
+        risks: Map<String, String>,
+    ): Map<String, Any?> = mapOf(
+        "packageName" to pkg,
+        "label" to label,
+        "versionCode" to PackageInfoCompat.getLongVersionCode(packageInfo),
+        "lockoutRisk" to risks[pkg],
+    )
+
+    /**
+     * The packages whose lock could leave the user unable to use the phone,
+     * read from the platform: every installed home screen (the lock would
+     * cover it on each visit and send Back to it again), the default phone
+     * app (it shows incoming calls) and the Settings app (the way to undo
+     * OpenLock's own permissions). Keyed by package, valued by the kind.
+     */
+    private fun lockoutRisks(pm: PackageManager): Map<String, String> {
+        val risks = HashMap<String, String>()
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        for (info in pm.queryIntentActivities(home, 0)) {
+            info.activityInfo?.packageName?.let { risks[it] = RISK_HOME }
+        }
+        val telecom = activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        telecom.defaultDialerPackage?.let { risks[it] = RISK_PHONE }
+        pm.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
+            ?.let { risks[it] = RISK_SETTINGS }
+        return risks
     }
 
     /**
@@ -425,5 +495,10 @@ class EnforcementPlugin(private val activity: Activity) :
         private const val ICON_SIZE_PX = 144
         private const val REQ_NOTIFICATIONS = 9021
         private const val REQ_DEVICE_ADMIN = 9022
+
+        /** The `lockoutRisk` values sent to Dart; see LockoutRisk there. */
+        private const val RISK_HOME = "home"
+        private const val RISK_PHONE = "phone"
+        private const val RISK_SETTINGS = "settings"
     }
 }

@@ -106,6 +106,9 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
 
   List<InstalledApp> apps;
 
+  /// What [getAppsWithoutLauncher] returns.
+  List<InstalledApp> appsWithoutLauncher = [];
+
   /// Icon file paths by package name; packages missing here have no icon.
   Map<String, String> iconPaths = {};
 
@@ -131,6 +134,10 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
     await holdApps?.future;
     return apps;
   }
+
+  @override
+  Future<List<InstalledApp>> getAppsWithoutLauncher() async =>
+      appsWithoutLauncher;
 
   @override
   Future<Map<String, String?>> getAppIcons(List<InstalledApp> apps) async {
