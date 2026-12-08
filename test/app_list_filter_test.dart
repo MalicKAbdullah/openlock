@@ -54,4 +54,49 @@ void main() {
     final result = AppListFilter.apply(apps: apps, lockedPackages: {});
     expect(result.length, 3);
   });
+
+  group('listed', () {
+    final withoutLauncher = [
+      InstalledApp(
+        packageName: 'com.android.packageinstaller',
+        label: 'Package Installer',
+        versionCode: 1,
+      ),
+      InstalledApp(
+        packageName: 'com.android.wallpaper',
+        label: 'Wallpaper & style',
+        versionCode: 1,
+      ),
+    ];
+
+    test('leaves out apps without a launcher icon by default', () {
+      final result = AppListFilter.listed(
+        withLauncher: apps,
+        withoutLauncher: withoutLauncher,
+        showSystemApps: false,
+        lockedPackages: {},
+      );
+      expect(result, apps);
+    });
+
+    test('adds them when system apps are shown', () {
+      final result = AppListFilter.listed(
+        withLauncher: apps,
+        withoutLauncher: withoutLauncher,
+        showSystemApps: true,
+        lockedPackages: {},
+      );
+      expect(result, [...apps, ...withoutLauncher]);
+    });
+
+    test('keeps a locked one listed when system apps are hidden', () {
+      final result = AppListFilter.listed(
+        withLauncher: apps,
+        withoutLauncher: withoutLauncher,
+        showSystemApps: false,
+        lockedPackages: {'com.android.wallpaper'},
+      );
+      expect(result, [...apps, withoutLauncher.last]);
+    });
+  });
 }

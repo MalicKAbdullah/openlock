@@ -3,6 +3,22 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 /// Pure search / sort helpers for the app picker, kept out of the widget so
 /// they can be tested directly.
 abstract final class AppListFilter {
+  /// The apps the picker can list: [withLauncher], plus [withoutLauncher]
+  /// (system apps such as Package Installer) when [showSystemApps] is on. A
+  /// locked app without a launcher icon is listed regardless, so a lock
+  /// never disappears from view.
+  static List<InstalledApp> listed({
+    required List<InstalledApp> withLauncher,
+    required List<InstalledApp> withoutLauncher,
+    required bool showSystemApps,
+    required Set<String> lockedPackages,
+  }) =>
+      [
+        ...withLauncher,
+        for (final app in withoutLauncher)
+          if (showSystemApps || lockedPackages.contains(app.packageName)) app,
+      ];
+
   /// Filters [apps] by a case-insensitive [query] over label and package
   /// name, then sorts them: locked apps first, then alphabetically by label
   /// (case-insensitive), with package name as a stable tiebreaker.

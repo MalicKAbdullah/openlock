@@ -48,7 +48,8 @@ void main() {
     expect(find.text('0 locked'), findsOneWidget);
 
     // Toggle the first app's switch on.
-    final firstSwitch = find.byType(Switch).at(1); // 0 = "lock new apps"
+    final firstSwitch =
+        find.byType(Switch).at(2); // 0, 1 = the two header options
     await tester.tap(firstSwitch);
     await tester.pumpAndSettle();
 
@@ -195,11 +196,122 @@ void main() {
       }
       // The hide switch sits under the lock switch, inside the row padding.
       final card = tester.getRect(find.byType(GroupedRowItem));
-      final lock = tester.getRect(find.byType(Switch).at(1)); // 0 = new apps
-      final hide = tester.getRect(find.byType(Switch).at(2));
+      final lock =
+          tester.getRect(find.byType(Switch).at(2)); // 0, 1 = header options
+      final hide = tester.getRect(find.byType(Switch).at(3));
       expect(hide.right, lock.right);
       expect(hide.right, lessThanOrEqualTo(card.right - AppSpacing.md));
       expect(hide.bottom, lessThanOrEqualTo(card.bottom));
     });
   }
+
+  group('system apps', () {
+    final launcherApp = InstalledApp(
+      packageName: 'com.alpha',
+      label: 'Alpha',
+      versionCode: 1,
+    );
+    final installer = InstalledApp(
+      packageName: 'com.android.packageinstaller',
+      label: 'Package Installer',
+      versionCode: 1,
+    );
+
+    testWidgets('are listed only once Show system apps is on', (tester) async {
+      final bridge = FakeEnforcementBridge(apps: [launcherApp])
+        ..appsWithoutLauncher = [installer];
+      await pumpPicker(tester, bridge);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Package Installer'), findsNothing);
+      expect(find.text('of 1 installed apps'), findsOneWidget);
+
+      await tester.tap(find.text('Show system apps'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Package Installer'), findsOneWidget);
+      expect(find.text('of 2 installed apps'), findsOneWidget);
+    });
+
+    testWidgets('a locked one stays listed with the option off',
+        (tester) async {
+      final bridge = FakeEnforcementBridge(apps: [launcherApp])
+        ..appsWithoutLauncher = [installer];
+      final container = ProviderContainer(
+        overrides: [
+          enforcementBridgeProvider.overrideWithValue(bridge),
+          secureStorageProvider.overrideWithValue(FakeSecureStorage()),
+          configFileStoreProvider.overrideWithValue(FakeConfigFileStore()),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.runAsync(
+        () => container.read(configRepositoryProvider).save(
+              const LockConfig(
+                lockedPackages: {'com.android.packageinstaller'},
+              ),
+            ),
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 1400);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme:
+                AppTheme.build(Brightness.light, accent: AppAccents.openlock),
+            home: const AppPickerScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Package Installer'), findsOneWidget);
+      expect(find.text('1 locked'), findsOneWidget);
+    });
+  });
+
+  group('locking an app that could lock the user out', () {
+    final dialer = InstalledApp(
+      packageName: 'com.android.dialer',
+      label: 'Phone',
+      versionCode: 1,
+      lockoutRisk: LockoutRisk.phone,
+    );
+
+    testWidgets('asks first and locks only when confirmed', (tester) async {
+      await pumpPicker(tester, FakeEnforcementBridge(apps: [dialer]));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(Switch).at(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Lock Phone?'), findsOneWidget);
+      expect(find.textContaining('your phone app'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 locked'), findsOneWidget);
+
+      await tester.tap(find.byType(Switch).at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lock anyway'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 locked'), findsOneWidget);
+    });
+
+    testWidgets('unlocking does not ask', (tester) async {
+      await pumpPicker(tester, FakeEnforcementBridge(apps: [dialer]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(Switch).at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lock anyway'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(Switch).at(2));
+      await tester.pumpAndSettle();
+      expect(find.text('Lock Phone?'), findsNothing);
+      expect(find.text('0 locked'), findsOneWidget);
+    });
+  });
 }

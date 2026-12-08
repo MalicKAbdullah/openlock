@@ -27,6 +27,7 @@ import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.addCallback
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -51,6 +52,10 @@ class LockActivity : FragmentActivity() {
     private var pin = StringBuilder()
     private var failedAttempts = 0
     private var locked = false
+
+    /** The user passed the lock; any other way out of this screen leaves the locked app behind. */
+    private var unlocked = false
+    private var leftForHome = false
 
     /** The real PIN screen (not the decoy) is showing → biometrics apply. */
     private var realLockShown = false
@@ -84,6 +89,10 @@ class LockActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
 
+        // Predictive back (Android 13+) never reaches onBackPressed, so back is
+        // handled through the dispatcher.
+        onBackPressedDispatcher.addCallback(this) { goHome() }
+
         store = ConfigStore.get(this)
         lockedPackage = intent.getStringExtra(EXTRA_PACKAGE).orEmpty()
 
@@ -103,6 +112,14 @@ class LockActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The lock hides the app only by covering the whole screen. In split
+        // screen or a freeform window the locked app would stay usable beside
+        // it, so the user is sent away from both.
+        if (isInMultiWindowMode) {
+            goHome()
+            return
+        }
+        LockSession.setShown(lockedPackage, true)
         // Auto-trigger the biometric prompt once every time the real lock
         // screen appears (deterministic; the in-flight guard prevents the
         // onCreate + onResume pair from stacking two prompts).
@@ -119,15 +136,18 @@ class LockActivity : FragmentActivity() {
         triggerBiometric()
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        lockedPackage = intent.getStringExtra(EXTRA_PACKAGE) ?: lockedPackage
+    override fun onPause() {
+        LockSession.setShown(lockedPackage, false)
+        // Leaving without an unlock (back, a system close, the multi-window
+        // check) must not reveal the locked app beneath.
+        if (isFinishing && !unlocked) goHome()
+        super.onPause()
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // Never reveal the locked app via Back — send the user home instead.
-        goHome()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        LockSession.setShown(lockedPackage, false)
+        lockedPackage = intent.getStringExtra(EXTRA_PACKAGE) ?: lockedPackage
     }
 
     // --- UI construction ----------------------------------------------------
@@ -542,6 +562,7 @@ class LockActivity : FragmentActivity() {
     }
 
     private fun unlockAndFinish() {
+        unlocked = true
         LockSession.markUnlocked(lockedPackage)
         finish()
     }
@@ -636,6 +657,8 @@ class LockActivity : FragmentActivity() {
     // --- Helpers ------------------------------------------------------------
 
     private fun goHome() {
+        if (leftForHome) return
+        leftForHome = true
         val home = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK

@@ -1,16 +1,40 @@
-/// A launchable app installed on the device, as reported by the native
-/// PackageManager query. Metadata only: the icon is fetched separately, per
-/// visible row, through [IEnforcementBridge.getAppIcons].
+/// What locking an app could cost the user, read from the platform: the
+/// kinds of app the phone cannot be used without.
+enum LockoutRisk {
+  /// An installed home screen: the lock would cover it on every visit.
+  homeScreen,
+
+  /// The default phone app, which shows incoming calls.
+  phone,
+
+  /// The Settings app, the way to undo OpenLock's own permissions.
+  settings;
+
+  /// What makes the app one the phone cannot do without.
+  String get description => switch (this) {
+        homeScreen => 'It is your home screen.',
+        phone => 'It is your phone app, which shows incoming calls.',
+        settings => 'It is the Settings app, where you manage this phone.',
+      };
+}
+
+/// An app installed on the device, as reported by the native PackageManager
+/// query. Metadata only: the icon is fetched separately, per visible row,
+/// through [IEnforcementBridge.getAppIcons].
 final class InstalledApp {
   InstalledApp({
     required this.packageName,
     required this.label,
     required this.versionCode,
+    this.lockoutRisk,
   })  : labelKey = label.toLowerCase(),
         packageKey = packageName.toLowerCase();
 
   final String packageName;
   final String label;
+
+  /// Set when locking this app could leave the user unable to use the phone.
+  final LockoutRisk? lockoutRisk;
 
   /// The installed build; it keys the cached icon, so an update re-renders it.
   final int versionCode;
@@ -118,9 +142,13 @@ abstract interface class IEnforcementBridge {
   /// EncryptedSharedPreferences the monitor service reads.
   Future<void> pushConfig(Map<String, dynamic> config);
 
-  /// The list of launchable apps (excluding OpenLock and launcher-less system
-  /// apps) for the app picker, without icons.
+  /// The apps with a launcher icon (excluding OpenLock) for the app picker,
+  /// without icons.
   Future<List<InstalledApp>> getInstalledApps();
+
+  /// The apps that have a screen but no launcher icon, such as Package
+  /// Installer or Wallpaper & style (excluding OpenLock), without icons.
+  Future<List<InstalledApp>> getAppsWithoutLauncher();
 
   /// Paths of launcher-icon PNGs for [apps], keyed by package name; null for
   /// a package that has no loadable icon. Native renders an icon into its
