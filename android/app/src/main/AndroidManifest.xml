@@ -65,7 +65,6 @@
             android:taskAffinity="dev.abdullah.openlock.lock"
             android:excludeFromRecents="true"
             android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:theme="@style/LockTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
 

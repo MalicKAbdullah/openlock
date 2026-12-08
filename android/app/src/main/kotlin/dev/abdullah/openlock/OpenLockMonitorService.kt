@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,10 +36,21 @@ class OpenLockMonitorService : Service() {
     private var lastLaunchedPkg: String? = null
     private var lastLaunchAt: Long = 0L
 
+    // The foreground app is only watched while the screen is on: with it
+    // off, a lock launched for the app still on top would wake the display
+    // (and polling would only spend battery). Turning it on resumes polling,
+    // so the lock appears as soon as the user can see the app.
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> screenOffAt = System.currentTimeMillis()
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenOffAt = System.currentTimeMillis()
+                    handler.removeCallbacks(poller)
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    handler.removeCallbacks(poller)
+                    handler.post(poller)
+                }
             }
         }
     }
@@ -58,14 +70,22 @@ class OpenLockMonitorService : Service() {
         super.onCreate()
         store = ConfigStore.get(this)
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        registerReceiver(screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        registerReceiver(
+            screenReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification())
         isRunning = true
         handler.removeCallbacks(poller)
-        handler.post(poller)
+        if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
+            handler.post(poller)
+        }
         return START_STICKY
     }
 
