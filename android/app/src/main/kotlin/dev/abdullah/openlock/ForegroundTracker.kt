@@ -1,0 +1,112 @@
+package dev.abdullah.openlock
+
+/**
+ * Which apps have a resumed activity, rebuilt from the usage-event stream.
+ *
+ * Android resumes every activity the user can interact with: the full-screen
+ * one, each split-screen pane and each freeform or pop-up window. An app is
+ * "on screen" here while at least one of its activities is resumed.
+ *
+ * The stream names an activity by class only, so two instances of one class
+ * cannot be told apart. The counts are therefore kept as an upper bound: a
+ * stop is charged to an instance that was paused whenever one may exist, and
+ * only otherwise to a resumed one (an activity whose process died stops
+ * without pausing). The tracker can so report an app that has already gone,
+ * but never misses one that is resumed. An over-count ends when the screen
+ * turns off, which pauses every activity; each one that returns is resumed
+ * again afterwards.
+ *
+ * Counts are not idempotent, so every event is applied exactly once: the
+ * cursor is the newest timestamp applied plus how many events carried it.
+ */
+class ForegroundTracker(startTime: Long) {
+
+    private class Instances(var resumed: Int = 0, var paused: Int = 0) {
+        /** Paused and not stopped since: no longer resumed, but still in view. */
+        var pausedInView = false
+    }
+
+    private val activities = HashMap<String, Instances>()
+
+    /** The timestamp to query events from; events at this instant may already be applied. */
+    var cursor: Long = startTime
+        private set
+    private var appliedAtCursor = 0
+    private var toSkip = 0
+
+    /** Starts a batch of events queried from [cursor], oldest first. */
+    fun beginBatch() {
+        toSkip = appliedAtCursor
+    }
+
+    fun accept(timestamp: Long, type: Int, packageName: String, className: String) {
+        if (timestamp < cursor) return
+        if (timestamp == cursor) {
+            if (toSkip > 0) {
+                toSkip--
+                return
+            }
+            appliedAtCursor++
+        } else {
+            cursor = timestamp
+            appliedAtCursor = 1
+            toSkip = 0
+        }
+        apply(type, "$packageName/$className")
+    }
+
+    private fun apply(type: Int, activity: String) {
+        when (type) {
+            ACTIVITY_RESUMED -> activities.getOrPut(activity) { Instances() }.apply {
+                resumed++
+                pausedInView = false
+            }
+            ACTIVITY_PAUSED -> {
+                val it = activities[activity] ?: return
+                if (it.resumed > 0) it.resumed--
+                it.paused++
+                it.pausedInView = true
+            }
+            ACTIVITY_STOPPED -> {
+                val it = activities[activity] ?: return
+                if (it.paused > 0) it.paused-- else if (it.resumed > 0) it.resumed--
+                it.pausedInView = false
+                if (it.resumed == 0 && it.paused == 0) activities.remove(activity)
+            }
+            SCREEN_NON_INTERACTIVE -> activities.clear()
+        }
+    }
+
+    /** The packages with a resumed activity. */
+    fun resumedPackages(): Set<String> {
+        val packages = HashSet<String>()
+        for ((activity, instances) in activities) {
+            if (instances.resumed > 0) packages.add(activity.substringBefore('/'))
+        }
+        return packages
+    }
+
+    /**
+     * The packages still in view: those with a resumed activity, and those
+     * whose activity was paused but not stopped, as it is beneath a
+     * translucent window or between two activities. An app has left the
+     * screen once it is no longer here.
+     */
+    fun visiblePackages(): Set<String> {
+        val packages = HashSet<String>()
+        for ((activity, instances) in activities) {
+            if (instances.resumed > 0 || instances.pausedInView) {
+                packages.add(activity.substringBefore('/'))
+            }
+        }
+        return packages
+    }
+
+    companion object {
+        // UsageEvents.Event types, as plain ints so the tracker runs in JVM tests.
+        const val ACTIVITY_RESUMED = 1
+        const val ACTIVITY_PAUSED = 2
+        const val SCREEN_NON_INTERACTIVE = 16
+        const val ACTIVITY_STOPPED = 23
+    }
+}

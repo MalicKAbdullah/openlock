@@ -80,4 +80,27 @@ object LockLogic {
             else -> leftAfterUnlock // "immediately"
         }
     }
+
+    /**
+     * The app the lock must be up for, or null for no lock.
+     *
+     * The lock stays where it is ([shownFor]) while it is still needed there,
+     * while the lock activity is in front ([held]: the app beneath is then
+     * paused), and while nothing is known to be on screen (between two
+     * activities, behind the keyguard, with the display off): taking it down
+     * then would uncover the app the moment it returns.
+     * Otherwise it goes to an app on screen that needs it.
+     */
+    fun lockTarget(
+        shownFor: String?,
+        onScreen: Set<String>,
+        held: Boolean,
+        needsLock: (String) -> Boolean,
+    ): String? {
+        if (shownFor != null) {
+            if (held || onScreen.isEmpty()) return shownFor
+            if (shownFor in onScreen && needsLock(shownFor)) return shownFor
+        }
+        return onScreen.firstOrNull(needsLock)
+    }
 }

@@ -1,0 +1,173 @@
+package dev.abdullah.openlock
+
+import dev.abdullah.openlock.ForegroundTracker.Companion.ACTIVITY_PAUSED
+import dev.abdullah.openlock.ForegroundTracker.Companion.ACTIVITY_RESUMED
+import dev.abdullah.openlock.ForegroundTracker.Companion.ACTIVITY_STOPPED
+import dev.abdullah.openlock.ForegroundTracker.Companion.SCREEN_NON_INTERACTIVE
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ForegroundTrackerTest {
+
+    private val tracker = ForegroundTracker(startTime = 0L)
+    private var clock = 0L
+
+    /** Applies [events] as one poll, each a millisecond after the last. */
+    private fun poll(vararg events: Pair<Int, String>) {
+        tracker.beginBatch()
+        for ((type, activity) in events) {
+            tracker.accept(++clock, type, activity.substringBefore('/'), activity.substringAfter('/'))
+        }
+    }
+
+    private fun onScreen() = tracker.resumedPackages()
+
+    private fun inView() = tracker.visiblePackages()
+
+    @Test
+    fun appPausedBeneathTheLockIsStillInViewUntilItStops() {
+        poll(ACTIVITY_RESUMED to "shop/Main", ACTIVITY_RESUMED to "mail/Inbox")
+        // The lock activity pauses both split panes; its own events are not fed.
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_PAUSED to "mail/Inbox")
+        assertEquals(emptySet<String>(), onScreen())
+        assertEquals(setOf("shop", "mail"), inView())
+        // After the unlock one pane resumes a poll before the other.
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        assertEquals(setOf("shop", "mail"), inView())
+        poll(ACTIVITY_RESUMED to "mail/Inbox")
+        assertEquals(setOf("shop", "mail"), inView())
+    }
+
+    @Test
+    fun appLeavesViewWhenItStops() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("shop", "home"), inView())
+        poll(ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("home"), inView())
+    }
+
+    @Test
+    fun movingBetweenActivitiesOfAnAppKeepsItInView() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main")
+        assertEquals(setOf("shop"), inView())
+        poll(ACTIVITY_RESUMED to "shop/Cart", ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("shop"), inView())
+    }
+
+    @Test
+    fun screenOffTakesEveryAppOutOfView() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main", SCREEN_NON_INTERACTIVE to "android/")
+        assertEquals(emptySet<String>(), inView())
+    }
+
+    @Test
+    fun fullScreenAppIsOnScreenUntilItPauses() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        assertEquals(setOf("shop"), onScreen())
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("home"), onScreen())
+        poll(ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("home"), onScreen())
+    }
+
+    @Test
+    fun everySplitPaneAndFreeformWindowIsOnScreen() {
+        poll(
+            ACTIVITY_RESUMED to "home/Launcher",
+            ACTIVITY_RESUMED to "shop/Main",
+            ACTIVITY_RESUMED to "notes/Editor",
+        )
+        assertEquals(setOf("home", "shop", "notes"), onScreen())
+    }
+
+    @Test
+    fun appBehindADialogOfAnotherAppIsNotOnScreenUntilItReturns() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "system/Permission")
+        assertEquals(setOf("system"), onScreen())
+        poll(ACTIVITY_PAUSED to "system/Permission", ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_STOPPED to "system/Permission")
+        assertEquals(setOf("shop"), onScreen())
+    }
+
+    @Test
+    fun activityRecreatedOverItselfStaysOnScreen() {
+        // A notification tap or an app restarting its own screen: the new
+        // instance resumes before the old one of the same class stops.
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(
+            ACTIVITY_PAUSED to "shop/Main",
+            ACTIVITY_RESUMED to "shop/Main",
+            ACTIVITY_STOPPED to "shop/Main",
+        )
+        assertEquals(setOf("shop"), onScreen())
+    }
+
+    @Test
+    fun closingOneOfTwoWindowsOfTheSameActivityKeepsTheAppOnScreen() {
+        poll(ACTIVITY_RESUMED to "shop/Main", ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("shop"), onScreen())
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(emptySet<String>(), onScreen())
+    }
+
+    @Test
+    fun appThatDiesWhileResumedLeavesTheScreen() {
+        // A process death stops the activity without pausing it.
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_STOPPED to "shop/Main", ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("home"), onScreen())
+    }
+
+    @Test
+    fun screenOffEndsAnOverCount() {
+        // Back from a dialog and then dead: the stop is charged to the pause
+        // before it, so the app is still counted until the screen turns off.
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("shop"), onScreen())
+        poll(SCREEN_NON_INTERACTIVE to "android/")
+        assertEquals(emptySet<String>(), onScreen())
+    }
+
+    @Test
+    fun screenOffThenOnBringsBackOnlyWhatResumes() {
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        poll(
+            SCREEN_NON_INTERACTIVE to "android/",
+            ACTIVITY_PAUSED to "shop/Main",
+            ACTIVITY_STOPPED to "shop/Main",
+        )
+        assertEquals(emptySet<String>(), onScreen())
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        assertEquals(setOf("shop"), onScreen())
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(emptySet<String>(), onScreen())
+    }
+
+    @Test
+    fun eventsSharingTheCursorTimestampAreAppliedOnce() {
+        // Each poll queries from the newest timestamp seen, so it gets that
+        // instant's events again, plus any logged in the same millisecond since.
+        tracker.beginBatch()
+        tracker.accept(5, ACTIVITY_RESUMED, "shop", "Main")
+        tracker.accept(5, ACTIVITY_RESUMED, "notes", "Editor")
+        tracker.beginBatch()
+        tracker.accept(5, ACTIVITY_RESUMED, "shop", "Main")
+        tracker.accept(5, ACTIVITY_RESUMED, "notes", "Editor")
+        tracker.accept(5, ACTIVITY_PAUSED, "notes", "Editor")
+        tracker.accept(6, ACTIVITY_STOPPED, "notes", "Editor")
+        assertEquals(5 + 1L, tracker.cursor)
+        assertEquals(setOf("shop"), onScreen())
+        tracker.beginBatch()
+        tracker.accept(6, ACTIVITY_STOPPED, "notes", "Editor")
+        tracker.accept(7, ACTIVITY_PAUSED, "shop", "Main")
+        tracker.accept(7, ACTIVITY_STOPPED, "shop", "Main")
+        assertEquals(emptySet<String>(), onScreen())
+    }
+}

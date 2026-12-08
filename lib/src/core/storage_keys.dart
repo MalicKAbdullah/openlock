@@ -5,7 +5,7 @@ abstract final class OpenLockKeys {
   static const String configKey = 'openlock_config_key';
 
   /// PIN verifier (PBKDF2 hash, base64) and its salt (base64). Mirrored into
-  /// the native EncryptedSharedPreferences so LockActivity can verify offline.
+  /// the native EncryptedSharedPreferences so the native lock can verify offline.
   static const String pinHash = 'openlock_pin_hash';
   static const String pinSalt = 'openlock_pin_salt';
 

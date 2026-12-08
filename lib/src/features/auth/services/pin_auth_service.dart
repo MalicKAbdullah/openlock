@@ -34,7 +34,7 @@ final class UnlockCoolingDown extends UnlockResult {
 
 /// Owns the unlock PIN for the OpenLock app itself: setup, verification,
 /// change, and an escalating wrong-attempt cooldown. The same verifier hash it
-/// stores is pushed to the native layer so the on-top LockActivity checks the
+/// stores is pushed to the native layer so the native lock checks the
 /// identical PIN.
 ///
 /// A recovery key resets a forgotten PIN: only an Argon2id verifier of its
