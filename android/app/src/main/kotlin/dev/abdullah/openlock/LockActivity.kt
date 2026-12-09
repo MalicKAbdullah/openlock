@@ -80,7 +80,10 @@ class LockActivity : FragmentActivity() {
 
     override fun onPause() {
         // Behind something else (Recents, a call) it no longer holds the lock.
-        LockSession.lockActivity = null
+        // Its own biometric prompt is part of the lock: some devices (Samsung)
+        // pause the activity beneath the prompt, and dropping the hold then
+        // makes the monitor start the lock again, which cancels the prompt.
+        if (!biometricInFlight) LockSession.lockActivity = null
         super.onPause()
     }
 
@@ -92,9 +95,14 @@ class LockActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        releaseHold()
         LockSession.unlockListeners -= onUnlocked
         screen?.dispose()
         super.onDestroy()
+    }
+
+    private fun releaseHold() {
+        if (LockSession.lockActivity === this) LockSession.lockActivity = null
     }
 
     /**
@@ -120,6 +128,10 @@ class LockActivity : FragmentActivity() {
                 // new prompt until the lock comes back in front.
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     biometricInFlight = false
+                    // The prompt was all that held the lock while paused.
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        releaseHold()
+                    }
                 }
             },
         )
