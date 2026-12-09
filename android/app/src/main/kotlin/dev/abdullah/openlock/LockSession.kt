@@ -15,10 +15,20 @@ object LockSession {
     val unlockListeners = LinkedHashSet<(String) -> Unit>()
 
     /**
-     * The [LockActivity] in front, while it is resumed. It covers (and so
-     * pauses) the app it locks, and the lock must stay up for that long.
+     * The [LockActivity] up, from its creation until it is destroyed. It
+     * finishes once out of sight, so meanwhile it is in front of the app it
+     * locks, and the lock must stay up for that long. Main thread only.
      */
     var lockActivity: LockActivity? = null
+        private set
+
+    fun lockActivityCreated(activity: LockActivity) {
+        lockActivity = activity
+    }
+
+    fun lockActivityDestroyed(activity: LockActivity) {
+        if (lockActivity === activity) lockActivity = null
+    }
 
     /** The lock activity is on top with its biometric prompt up. Main thread only. */
     var biometricPromptUp = false

@@ -121,12 +121,13 @@ object LockLogic {
      * SystemUI can show the biometric prompt in (an app overlay, a status
      * bar sub-panel or a keyguard dialog, all lower layers in
      * WindowManagerPolicy.getWindowLayerFromTypeLw). An app overlay is
-     * already beneath the prompt. The lock activity keeps the prompt up only
-     * while it is the top resumed activity, full screen and opaque, so it
-     * covers the locked app meanwhile even when a window that hides app
-     * overlays hides the app overlay. The moment it loses the top, the lock
-     * window shows again: a change of an existing window's alpha,
-     * with no new window to add and draw.
+     * already beneath the prompt. The prompt counts as up only while the lock
+     * activity is the top resumed activity, and the lock activity is full
+     * screen and opaque while its prompt is open, so it covers the locked app
+     * meanwhile even when a window that hides app overlays hides the app
+     * overlay. The moment it loses the top, the lock window shows again: a
+     * change of an existing window's alpha, with no new window to add and
+     * draw.
      */
     fun hiddenForPrompt(window: OverlayWindow, biometricPromptUp: Boolean): Boolean =
         window == OverlayWindow.ACCESSIBILITY && biometricPromptUp
