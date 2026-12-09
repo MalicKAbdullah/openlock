@@ -166,6 +166,7 @@ class LockActivity : FragmentActivity() {
     private fun showBiometricPrompt() {
         if (prompt != null) return
         biometricWanted = false
+        hideWindowsBeneath(true)
         // The overlay steps beneath the prompt before the prompt's window is
         // added, so the prompt is the newer window of any layer they share.
         LockSession.setBiometricPromptUp(true)
@@ -206,7 +207,28 @@ class LockActivity : FragmentActivity() {
     private fun onPromptEnded() {
         prompt = null
         LockSession.setBiometricPromptUp(false)
-        if (biometricWanted && onTop) showBiometricPrompt()
+        if (biometricWanted && onTop) {
+            showBiometricPrompt()
+        } else if (onTop) {
+            hideWindowsBeneath(false)
+        }
+    }
+
+    /**
+     * While its prompt is up, or wanted again once the lock is back on top,
+     * the lock activity occludes the windows beneath it.
+     *
+     * The overlay then covering the locked app is an app overlay, which any
+     * visible window that hides overlays hides (Settings beneath the lock,
+     * for one). Occluded, such a window is no longer visible, so the app
+     * overlay keeps covering the locked app even when the app is brought
+     * above the lock activity in a pop-up window, before the lock hears it
+     * has lost the top. Otherwise the lock activity is translucent to the
+     * system ([R.style.LockTheme]), so it occludes nothing once the user
+     * closes the prompt.
+     */
+    private fun hideWindowsBeneath(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTranslucent(!hide)
     }
 
     /** Colours the status and navigation bars like the lock background. */
