@@ -46,6 +46,12 @@ import java.security.SecureRandom
  * An unlock is published through [LockSession]. [onLeave] is the user backing
  * out without one; [onBiometric] asks for the biometric prompt, which only
  * an activity can show.
+ *
+ * The prompt is asked for when the user taps the fingerprint button or
+ * reveals the PIN pad from the decoy, and, with [promptOnOpen], when the
+ * screen opens on the PIN pad. A screen built [atPinPad] replaces one of the
+ * same lock that the user has already seen: it opens on the PIN pad, past
+ * the decoy.
  */
 class LockScreen(
     private val context: Context,
@@ -53,6 +59,8 @@ class LockScreen(
     private val attempts: LockAttempts,
     private val onLeave: () -> Unit,
     private val onBiometric: () -> Unit,
+    promptOnOpen: Boolean,
+    atPinPad: Boolean = false,
 ) {
     private val store = ConfigStore.get(context)
     private var pin = StringBuilder()
@@ -76,10 +84,11 @@ class LockScreen(
     val view: View = Root(context)
 
     init {
-        if (store.fakeCoverEnabled()) {
-            setContent(buildDecoyView())
+        if (atPinPad || !store.fakeCoverEnabled()) {
+            buildRealLock()
+            if (promptOnOpen) triggerBiometric()
         } else {
-            showRealLock()
+            setContent(buildDecoyView())
         }
     }
 
@@ -98,13 +107,17 @@ class LockScreen(
 
     /** Swaps in the real PIN screen and asks for the biometric prompt. */
     private fun showRealLock() {
+        buildRealLock()
+        triggerBiometric()
+    }
+
+    private fun buildRealLock() {
         regular = ResourcesCompat.getFont(context, R.font.mona_sans_regular)!!
         medium = ResourcesCompat.getFont(context, R.font.mona_sans_medium)!!
         semiBold = ResourcesCompat.getFont(context, R.font.mona_sans_semibold)!!
         setContent(buildLockView())
         attempts.listeners += onAttemptsChanged
         syncCooldown()
-        triggerBiometric()
     }
 
     /**

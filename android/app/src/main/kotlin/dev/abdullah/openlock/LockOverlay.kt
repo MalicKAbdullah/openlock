@@ -19,32 +19,34 @@ import android.view.WindowManager
  * [OpenLockGuardAccessibilityService] is on, and an app overlay otherwise.
  * A window that hides app overlays (Settings, a permission dialog, a banking
  * app guarding its own screen) hides the app overlay but not the
- * accessibility one; [LockActivity] is always up beneath either.
+ * accessibility one; [LockActivity] is always up beneath either. While the
+ * biometric prompt is up the window is an app overlay, so that the prompt
+ * shows above it ([LockLogic.overlayWindow]).
  *
  * Main thread only.
  */
 class LockOverlay(private val context: Context) {
     private var screen: LockScreen? = null
 
-    /** The window manager [screen] was added through. */
-    private var windowManager: WindowManager? = null
+    /** The type of the window [screen] is in. */
+    private var window: LockLogic.OverlayWindow? = null
 
-    // The window moves with the accessibility service: its windows go when
-    // it does, and it can host the lock from the moment it connects.
-    private val onHostChanged: () -> Unit = {
-        shownFor?.let {
-            remove()
-            add(it)
-        }
+    // The window follows the accessibility service, whose windows go when it
+    // does and which can host the lock from the moment it connects, and the
+    // biometric prompt, which must show above it.
+    private val onWindowChanged: () -> Unit = {
+        shownFor?.let { if (wantedWindow() != window) replace(it) }
     }
 
     init {
-        OpenLockGuardAccessibilityService.hostListeners += onHostChanged
+        OpenLockGuardAccessibilityService.hostListeners += onWindowChanged
+        LockSession.biometricPromptListeners += onWindowChanged
     }
 
     /** Takes the lock down for good, with the service that owns it. */
     fun destroy() {
-        OpenLockGuardAccessibilityService.hostListeners -= onHostChanged
+        OpenLockGuardAccessibilityService.hostListeners -= onWindowChanged
+        LockSession.biometricPromptListeners -= onWindowChanged
         hide()
     }
 
@@ -56,42 +58,71 @@ class LockOverlay(private val context: Context) {
         if (shownFor == packageName) return
         hide()
         LockSession.resetAttempts(packageName)
-        add(packageName)
+        screen = add(packageName, atPinPad = false)
         shownFor = packageName
     }
 
     fun hide() {
         if (shownFor == null) return
-        remove()
+        remove(screen!!)
+        screen = null
         shownFor = null
     }
 
-    private fun add(packageName: String) {
+    /**
+     * Moves the lock to a window of the type now wanted. The new window is
+     * added before the old one goes, so the app beneath is never uncovered,
+     * and it is added on top of every window of its layer, beneath any
+     * prompt shown after it.
+     */
+    private fun replace(packageName: String) {
+        val old = screen!!
+        screen = add(packageName, atPinPad = true)
+        remove(old)
+    }
+
+    private fun wantedWindow() = LockLogic.overlayWindow(
+        accessibilityHost = OpenLockGuardAccessibilityService.connected != null,
+        biometricPromptUp = LockSession.biometricPromptUp,
+    )
+
+    private fun add(packageName: String, atPinPad: Boolean): LockScreen {
+        val type = wantedWindow()
         // An accessibility overlay can only be added through its service.
-        val accessibility = OpenLockGuardAccessibilityService.connected
-        val host = accessibility ?: context
+        val host = if (type == LockLogic.OverlayWindow.ACCESSIBILITY) {
+            OpenLockGuardAccessibilityService.connected!!
+        } else {
+            context
+        }
         val lock = LockScreen(
             host,
             packageName,
             LockSession.attempts(packageName),
             onLeave = ::goHome,
-            onBiometric = { LockSession.lockActivity?.promptBiometric() },
+            // Only an activity can show the prompt; the lock activity opens it
+            // once it is on top, wherever the user tapped from. The lock
+            // activity's own PIN pad asks for it as the lock opens: a second
+            // start of the activity then would take it off the top for a
+            // moment, which ends the prompt.
+            onBiometric = { LockActivity.start(context, packageName, prompt = true) },
+            promptOnOpen = false,
+            atPinPad = atPinPad,
         )
-        val manager = host.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        manager.addView(lock.view, layoutParams(accessibilityOverlay = accessibility != null))
-        screen = lock
-        windowManager = manager
+        windowManagerOf(lock).addView(lock.view, layoutParams(type))
+        window = type
+        return lock
     }
 
-    private fun remove() {
-        screen!!.dispose()
-        windowManager!!.removeViewImmediate(screen!!.view)
-        screen = null
-        windowManager = null
+    private fun remove(lock: LockScreen) {
+        lock.dispose()
+        windowManagerOf(lock).removeViewImmediate(lock.view)
     }
 
-    private fun layoutParams(accessibilityOverlay: Boolean): WindowManager.LayoutParams {
-        val type = if (accessibilityOverlay) {
+    private fun windowManagerOf(lock: LockScreen) =
+        lock.view.context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+    private fun layoutParams(window: LockLogic.OverlayWindow): WindowManager.LayoutParams {
+        val type = if (window == LockLogic.OverlayWindow.ACCESSIBILITY) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
