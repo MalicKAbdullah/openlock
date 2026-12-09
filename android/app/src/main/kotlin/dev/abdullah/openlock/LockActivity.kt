@@ -11,7 +11,6 @@ import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
 
 /**
  * The lock as a full-screen activity, up beneath [LockOverlay] for as long
@@ -32,11 +31,18 @@ class LockActivity : FragmentActivity() {
         private set
     private var screen: LockScreen? = null
 
-    /** The PIN pad (not the decoy) has been reached, so biometrics apply. */
+    /**
+     * The top resumed activity: the one the user acts in. Several activities
+     * can be resumed at once (split screen, pop-up windows), and SystemUI
+     * shows the biometric prompt for the top one alone.
+     */
+    private var onTop = false
+
+    /** The prompt has been asked for and opens once the lock is on top. */
     private var biometricWanted = false
 
-    /** A BiometricPrompt is currently up; guards against double-prompting. */
-    private var biometricInFlight = false
+    /** The prompt that is up, until its result callback. */
+    private var prompt: BiometricPrompt? = null
 
     private val onUnlocked: (String) -> Unit = { if (it == lockedPackage) finish() }
 
@@ -51,9 +57,10 @@ class LockActivity : FragmentActivity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
-        // Only the monitor starts this lock, naming the app. When the system
-        // brings the activity back by itself after the process was replaced,
-        // the intent names none and there is nothing here to lock.
+        // Only the monitor and the overlay start this lock, naming the app.
+        // When the system brings the activity back by itself after the
+        // process was replaced, the intent names none and there is nothing
+        // here to lock.
         val target = intent.getStringExtra(EXTRA_PACKAGE)
         if (target == null) {
             finish()
@@ -67,18 +74,42 @@ class LockActivity : FragmentActivity() {
         // resolved palette before any content is set and the first frame
         // never shows the other mode's background.
         applyWindowColors(LockPalette.resolve(this))
-        screen = LockScreen(this, target, LockSession.attempts(target), onLeave = ::goHome, onBiometric = ::promptBiometric)
-            .also { setContentView(it.view) }
+        screen = LockScreen(
+            this,
+            target,
+            LockSession.attempts(target),
+            onLeave = ::goHome,
+            onBiometric = ::promptBiometric,
+            promptOnOpen = true,
+        ).also { setContentView(it.view) }
+        if (intent.getBooleanExtra(EXTRA_PROMPT, false)) promptBiometric()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // The overlay asking for the prompt (its fingerprint button, or its
+        // PIN pad revealed from the decoy), for this lock's app.
+        if (intent.getStringExtra(EXTRA_PACKAGE) == lockedPackage &&
+            intent.getBooleanExtra(EXTRA_PROMPT, false)
+        ) {
+            promptBiometric()
+        }
     }
 
     override fun onResume() {
         super.onResume()
         LockSession.lockActivity = this
-        // The prompt returns every time the PIN pad comes back in front.
-        if (biometricWanted) promptBiometric()
+        // Before Q only one activity is resumed at a time: the top one.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) onTopChanged(true)
+    }
+
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        onTopChanged(isTopResumedActivity)
     }
 
     override fun onPause() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) onTopChanged(false)
         // Behind something else (Recents, a call) it no longer holds the lock.
         LockSession.lockActivity = null
         super.onPause()
@@ -92,41 +123,78 @@ class LockActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        if (LockSession.lockActivity === this) LockSession.lockActivity = null
+        // The prompt goes with the activity, and may not report back.
+        if (prompt != null) {
+            prompt = null
+            LockSession.setBiometricPromptUp(false)
+        }
         LockSession.unlockListeners -= onUnlocked
         screen?.dispose()
         super.onDestroy()
     }
 
     /**
-     * Shows the biometric prompt, for this lock's own PIN pad or the
-     * overlay's. Idempotent while a prompt is up.
+     * The prompt is up only while the lock is the activity the user acts in.
+     * Once another one is (a pop-up window or a split-screen pane of the
+     * locked app, which SystemUI does not treat as leaving the prompt's
+     * owner), the overlay returns above everything at once and the prompt
+     * closes, to open again when the lock is back on top. The lock also
+     * leaves the top for a moment while the system delivers it a new start,
+     * and comes back with its prompt.
+     */
+    private fun onTopChanged(top: Boolean) {
+        onTop = top
+        if (top) {
+            if (biometricWanted) showBiometricPrompt()
+        } else if (prompt != null) {
+            biometricWanted = true
+            LockSession.setBiometricPromptUp(false)
+            prompt!!.cancelAuthentication()
+        }
+    }
+
+    /**
+     * Asks for the biometric prompt for this lock's PIN pad: it opens now if
+     * the lock is on top, else as soon as it is.
      */
     fun promptBiometric() {
         biometricWanted = true
-        if (biometricInFlight || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        biometricInFlight = true
-        val prompt = BiometricPrompt(
+        if (onTop) showBiometricPrompt()
+    }
+
+    private fun showBiometricPrompt() {
+        if (prompt != null) return
+        biometricWanted = false
+        hideWindowsBeneath(true)
+        // The overlay steps beneath the prompt before the prompt's window is
+        // added, so the prompt is the newer window of any layer they share.
+        LockSession.setBiometricPromptUp(true)
+        val shown = BiometricPrompt(
             this,
             ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(
                     result: BiometricPrompt.AuthenticationResult,
                 ) {
-                    biometricInFlight = false
                     LockSession.markUnlocked(lockedPackage)
+                    onPromptEnded()
                 }
 
-                // Cancel / "Use PIN" / lockout: back to the PIN pad, with no
-                // new prompt until the lock comes back in front.
+                // Cancel, "Use PIN", lockout, or the prompt closed because the
+                // user went Home, to Recents or to another window: back to
+                // the PIN pad. A prompt closed by the lock leaving the top
+                // opens again once it is back; any other waits for the user.
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                    biometricInFlight = false
+                    onPromptEnded()
                 }
             },
         )
+        prompt = shown
         val label = packageManager.getApplicationLabel(
             packageManager.getApplicationInfo(lockedPackage, 0),
         )
-        prompt.authenticate(
+        shown.authenticate(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock $label")
                 .setSubtitle("Use your fingerprint or enter your PIN")
@@ -134,6 +202,33 @@ class LockActivity : FragmentActivity() {
                 .setAllowedAuthenticators(AUTHENTICATORS)
                 .build(),
         )
+    }
+
+    private fun onPromptEnded() {
+        prompt = null
+        LockSession.setBiometricPromptUp(false)
+        if (biometricWanted && onTop) {
+            showBiometricPrompt()
+        } else if (onTop) {
+            hideWindowsBeneath(false)
+        }
+    }
+
+    /**
+     * While its prompt is up, or wanted again once the lock is back on top,
+     * the lock activity occludes the windows beneath it.
+     *
+     * The overlay then covering the locked app is an app overlay, which any
+     * visible window that hides overlays hides (Settings beneath the lock,
+     * for one). Occluded, such a window is no longer visible, so the app
+     * overlay keeps covering the locked app even when the app is brought
+     * above the lock activity in a pop-up window, before the lock hears it
+     * has lost the top. Otherwise the lock activity is translucent to the
+     * system ([R.style.LockTheme]), so it occludes nothing once the user
+     * closes the prompt.
+     */
+    private fun hideWindowsBeneath(hide: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setTranslucent(!hide)
     }
 
     /** Colours the status and navigation bars like the lock background. */
@@ -162,15 +257,22 @@ class LockActivity : FragmentActivity() {
 
     companion object {
         private const val EXTRA_PACKAGE = "package"
+        private const val EXTRA_PROMPT = "prompt"
 
         const val AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.BIOMETRIC_WEAK
 
-        fun start(context: Context, lockedPackage: String) {
+        /**
+         * Starts the lock for [lockedPackage], or brings it on top. With
+         * [prompt] it also asks for the biometric prompt, which opens once
+         * the lock is on top.
+         */
+        fun start(context: Context, lockedPackage: String, prompt: Boolean = false) {
             context.startActivity(
                 Intent(context, LockActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     putExtra(EXTRA_PACKAGE, lockedPackage)
+                    putExtra(EXTRA_PROMPT, prompt)
                 },
             )
         }

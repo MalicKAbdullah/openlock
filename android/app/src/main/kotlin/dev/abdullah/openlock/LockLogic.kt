@@ -103,4 +103,31 @@ object LockLogic {
         }
         return onScreen.firstOrNull(needsLock)
     }
+
+    /** The window types the lock overlay can take. */
+    enum class OverlayWindow { ACCESSIBILITY, APPLICATION }
+
+    /** The window type of the lock overlay: an accessibility overlay while the guard can host one. */
+    fun overlayWindow(accessibilityHost: Boolean): OverlayWindow =
+        if (accessibilityHost) OverlayWindow.ACCESSIBILITY else OverlayWindow.APPLICATION
+
+    /**
+     * Whether the lock window steps aside for the biometric prompt: kept
+     * added but transparent and untouchable, with an app overlay beneath the
+     * prompt showing the lock.
+     *
+     * The accessibility overlay stays above windows that hide app overlays,
+     * but window layers are fixed by type, and it is above every window
+     * SystemUI can show the biometric prompt in (an app overlay, a status
+     * bar sub-panel or a keyguard dialog, all lower layers in
+     * WindowManagerPolicy.getWindowLayerFromTypeLw). An app overlay is
+     * already beneath the prompt. The lock activity keeps the prompt up only
+     * while it is the top resumed activity, full screen and opaque, so it
+     * covers the locked app meanwhile even when a window that hides app
+     * overlays hides the app overlay. The moment it loses the top, the lock
+     * window shows again: a change of an existing window's alpha,
+     * with no new window to add and draw.
+     */
+    fun hiddenForPrompt(window: OverlayWindow, biometricPromptUp: Boolean): Boolean =
+        window == OverlayWindow.ACCESSIBILITY && biometricPromptUp
 }

@@ -20,6 +20,19 @@ object LockSession {
      */
     var lockActivity: LockActivity? = null
 
+    /** The lock activity is on top with its biometric prompt up. Main thread only. */
+    var biometricPromptUp = false
+        private set
+
+    /** Told, on the main thread, when [biometricPromptUp] changes. */
+    val biometricPromptListeners = LinkedHashSet<() -> Unit>()
+
+    fun setBiometricPromptUp(up: Boolean) {
+        if (biometricPromptUp == up) return
+        biometricPromptUp = up
+        for (listener in biometricPromptListeners.toList()) listener()
+    }
+
     private val attempts = HashMap<String, LockAttempts>()
 
     /** The wrong-PIN count shared by the lock screens up for [packageName]. Main thread only. */
