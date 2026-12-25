@@ -1,4 +1,3 @@
 "Lock newly installed apps" now works, even when OpenLock is not running.
 If your saved lock settings can't be read, OpenLock tells you and helps you restore them.
-Intruder photos are encrypted.
 Android's automatic backup is off, and storage permissions OpenLock never needed are gone.
