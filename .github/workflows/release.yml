@@ -84,7 +84,14 @@ jobs:
             f="build/app/outputs/flutter-apk/app-${abi}-release.apk"
             [ -f "$f" ] && cp "$f" "dist/${APP}-${VER}-${abi}.apk"
           done
+          # Byte-identical copies the in-app updater downloads, so that
+          # per-file download counts tell updates from new installs.
+          cp "dist/${APP}-${VER}-arm64-v8a.apk" "dist/${APP}-${VER}-update-arm64.apk"
+          cp "dist/${APP}-${VER}-armeabi-v7a.apk" "dist/${APP}-${VER}-update-arm32.apk"
           ls -lh dist
+
+      - name: Verify APK permissions
+        run: .github/scripts/verify-apk-permissions.sh dist/*.apk
 
       - name: Verify signature
         run: |
@@ -115,4 +122,11 @@ jobs:
           body: |
             Signed release build of **${{ github.event.repository.name }}** — part of the [Secure Suite](https://github.com/MalicKAbdullah/secure-suite-core).
 
-            Download the `arm64-v8a` APK for most modern phones, or the `universal` APK if unsure.
+            **Which file to download**
+            - `arm64-v8a`: most phones.
+            - `armeabi-v7a`: older 32-bit phones.
+            - `universal`: if you are unsure.
+            - `x86_64`: emulators and x86 devices.
+            - `store`: the build without the in-app updater.
+
+            The `update` files are for the in-app updater. You don't need to download them.

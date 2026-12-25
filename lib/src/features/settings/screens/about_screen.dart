@@ -3,10 +3,16 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/app_info.dart';
+import 'package:openlock/src/core/store_build.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
 
 class AboutScreen extends ConsumerWidget {
   const AboutScreen({super.key});
+
+  static const String _networkUse = kStoreBuild
+      ? 'This build has no update check and makes no network requests.'
+      : 'It uses the network only to check GitHub for a new version and to '
+          'download it.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,9 +60,9 @@ class AboutScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
-                    'OpenLock runs entirely on your device. Your lock settings '
-                    'and any intruder photos are encrypted and never leave '
-                    'your phone. No account, no ads, no tracking.',
+                    'Your lock settings and any intruder photos stay on your '
+                    'phone. OpenLock never uploads them. No account, no ads, '
+                    'no tracking. $_networkUse',
                     style: AppTextStyles.bodyMedium.copyWith(
                       color: c.textSecondary,
                     ),

@@ -14,12 +14,30 @@ This app ships **signed APKs** to GitHub Releases automatically via the
    git push origin v1.3.0
    ```
 
-3. The workflow builds signed APKs (universal + `arm64-v8a` + `armeabi-v7a` +
-   `x86_64`) and publishes a **GitHub Release** for the tag with auto-generated
-   notes. Most phones want the `arm64-v8a` APK; grab `universal` if unsure.
+3. The workflow builds signed APKs, checks their permissions and publishes a
+   **GitHub Release** for the tag with auto-generated notes.
 
 You can also run it manually: **Actions → Release → Run workflow** (with an
 optional version label).
+
+## Release files
+
+| File | Who downloads it |
+| --- | --- |
+| `openlock-<tag>-arm64-v8a.apk` | Most phones |
+| `openlock-<tag>-armeabi-v7a.apk` | Older 32-bit phones |
+| `openlock-<tag>-universal.apk` | Anyone unsure which one |
+| `openlock-<tag>-x86_64.apk` | Emulators and x86 devices |
+| `openlock-<tag>-store.apk` | Anyone who wants no in-app updater; IzzyOnDroid |
+| `openlock-<tag>-update-arm64.apk`, `-update-arm32.apk` | The in-app updater only |
+
+The `update` files are byte-identical copies of the two arm APKs. GitHub counts
+downloads per file, so they separate updates from new installs without any
+tracking in the app. Their names leave out `arm64-v8a` and `armeabi-v7a`, so
+nothing that picks a download by processor name offers them.
+
+[`verify-apk-permissions.sh`](.github/scripts/verify-apk-permissions.sh) fails
+CI and the release if an APK asks to read shared storage.
 
 ## Signing
 

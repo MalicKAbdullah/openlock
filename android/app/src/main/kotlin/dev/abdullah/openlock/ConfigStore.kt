@@ -2,17 +2,15 @@ package dev.abdullah.openlock
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
 /**
- * The enforcement config the native monitor reads, plus the intruder log,
- * stored in EncryptedSharedPreferences (androidx.security.crypto). The Flutter
- * app is the source of truth and pushes the enforcement subset here via the
- * MethodChannel; the service only ever reads it.
+ * The enforcement config the native monitor reads, the intruder log and the
+ * new-app lock's records, stored in [EncryptedStores.ENFORCEMENT]. The Flutter
+ * app is the source of truth for the config and pushes the enforcement subset
+ * here via the MethodChannel.
  *
  * One instance per process ([get]): building EncryptedSharedPreferences
  * (MasterKey lookup + Tink keyset decrypts through the Keystore) is the
@@ -20,54 +18,83 @@ import java.util.UUID
  * lock overlay and the Flutter plugin all run in this process. Because every write to the prefs file goes
  * through this instance, the parsed config can be cached and replaced on
  * [saveConfig].
+ *
+ * While the store cannot be read ([isReadable] is false) there is nothing to
+ * enforce from and nothing is written; [open] tries it again.
  */
-class ConfigStore private constructor(context: Context) {
-
-    private val prefs: SharedPreferences = createPrefs(context)
+class ConfigStore private constructor(private val context: Context) {
 
     @Volatile
-    private var config: JSONObject? = parse(prefs.getString(KEY_CONFIG, null))
+    private var opened: SharedPreferences? = null
 
-    private fun createPrefs(context: Context): SharedPreferences {
-        return try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                PREFS_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-            )
-        } catch (e: Exception) {
-            // Extremely rare keystore failure — degrade to private prefs so the
-            // app still functions rather than crashing the service.
-            context.getSharedPreferences("${PREFS_NAME}_fallback", Context.MODE_PRIVATE)
-        }
+    @Volatile
+    private var config: JSONObject? = null
+
+    val isReadable: Boolean
+        get() = opened != null
+
+    init {
+        open()
     }
+
+    @Synchronized
+    fun open(): Boolean {
+        if (opened == null) {
+            EncryptedStores.open(context, EncryptedStores.ENFORCEMENT)?.let {
+                config = it.getString(KEY_CONFIG, null)?.let(::JSONObject)
+                opened = it
+            }
+        }
+        return isReadable
+    }
+
+    private val prefs: SharedPreferences
+        get() = checkNotNull(opened) { "The enforcement store cannot be read" }
 
     fun saveConfig(json: String) {
+        open()
         prefs.edit().putString(KEY_CONFIG, json).apply()
-        config = parse(json)
-    }
-
-    private fun parse(raw: String?): JSONObject? {
-        if (raw == null) return null
-        return try {
-            JSONObject(raw)
-        } catch (e: Exception) {
-            null
-        }
+        config = JSONObject(json)
     }
 
     fun hasConfig(): Boolean = config != null
 
+    /** The pushed locks, and new apps the app has not yet folded into them. */
     fun lockedPackages(): Set<String> {
-        val array = config?.optJSONArray("lockedPackages") ?: return emptySet()
-        val set = HashSet<String>(array.length())
+        val set = HashSet(newLocks())
+        val array = config?.optJSONArray("lockedPackages") ?: return set
         for (i in 0 until array.length()) set.add(array.optString(i))
         return set
+    }
+
+    fun lockNewApps(): Boolean = config?.optBoolean("lockNewApps", false) ?: false
+
+    fun newLocks(): Set<String> =
+        opened?.getStringSet(KEY_NEW_LOCKS, null)?.toSet() ?: emptySet()
+
+    @Synchronized
+    fun addNewLocks(packages: Set<String>) {
+        prefs.edit().putStringSet(KEY_NEW_LOCKS, newLocks() + packages).apply()
+    }
+
+    @Synchronized
+    fun removeNewLocks(packages: Set<String>) {
+        prefs.edit().putStringSet(KEY_NEW_LOCKS, newLocks() - packages).apply()
+    }
+
+    /** Package to first-install time at the last look, or null before one. */
+    fun knownApps(): Map<String, Long>? {
+        val raw = prefs.getString(KEY_KNOWN_APPS, null) ?: return null
+        val json = JSONObject(raw)
+        return json.keys().asSequence().associateWith { json.getLong(it) }
+    }
+
+    fun saveKnownApps(apps: Map<String, Long>) {
+        prefs.edit().putString(KEY_KNOWN_APPS, JSONObject(apps).toString()).apply()
+    }
+
+    fun forgetKnownApps() {
+        prefs.edit().remove(KEY_KNOWN_APPS).apply()
     }
 
     fun schedules(): JSONArray = config?.optJSONArray("schedules") ?: JSONArray()
@@ -197,8 +224,9 @@ class ConfigStore private constructor(context: Context) {
                 instance ?: ConfigStore(context.applicationContext).also { instance = it }
             }
 
-        private const val PREFS_NAME = "openlock_enforcement"
         private const val KEY_CONFIG = "config"
         private const val KEY_INTRUDERS = "intruders"
+        private const val KEY_NEW_LOCKS = "new_locks"
+        private const val KEY_KNOWN_APPS = "known_apps"
     }
 }

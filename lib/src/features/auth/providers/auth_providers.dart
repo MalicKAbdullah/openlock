@@ -62,7 +62,7 @@ final class SessionNotifier extends Notifier<AuthStatus> {
       auth.hasPin(),
       ref.read(biometricServiceProvider).isEnabled(),
       auth.recoveryOfferDue(),
-      ref.read(configControllerProvider.future),
+      ref.read(configControllerProvider.notifier).settled,
     ).wait;
     _biometricEnabled = biometricEnabled;
     _recoveryOfferDue = recoveryOfferDue;

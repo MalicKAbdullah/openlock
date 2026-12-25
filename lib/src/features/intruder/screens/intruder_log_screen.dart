@@ -7,7 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
+import 'package:openlock/src/features/apps/providers/apps_providers.dart';
+import 'package:openlock/src/features/apps/widgets/app_icon.dart';
 import 'package:openlock/src/features/intruder/providers/intruder_providers.dart';
+
+const double _leadingSize = 52;
+const double _badgeSize = 22;
 
 class IntruderLogScreen extends ConsumerWidget {
   const IntruderLogScreen({super.key});
@@ -35,9 +40,13 @@ class IntruderLogScreen extends ConsumerWidget {
                   children: [
                     IconButton(
                       tooltip: 'Refresh',
-                      onPressed: () => ref
-                          .read(intruderControllerProvider.notifier)
-                          .refresh(),
+                      onPressed: () {
+                        // Apps may have been removed or added since.
+                        ref
+                          ..invalidate(installedAppsProvider)
+                          ..invalidate(appsWithoutLauncherProvider);
+                        ref.read(intruderControllerProvider.notifier).refresh();
+                      },
                       icon: const Icon(Icons.refresh_rounded),
                     ),
                     if (records.isNotEmpty)
@@ -79,36 +88,54 @@ class IntruderLogScreen extends ConsumerWidget {
   }
 }
 
-class _IntruderRow extends StatelessWidget {
+class _IntruderRow extends ConsumerWidget {
   const _IntruderRow({required this.record, required this.onDelete});
 
   final IntruderRecord record;
   final VoidCallback onDelete;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SuiteColors.of(context);
+    final app = ref.watch(appByPackageProvider(record.packageName));
     final when = DateFormat.yMMMd().add_jm().format(record.timestamp);
     final photo = record.photoPath;
     final hasPhoto = photo != null && File(photo).existsSync();
     return AppListRow(
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-        child: SizedBox(
-          width: 52,
-          height: 52,
-          child: hasPhoto
-              ? Image.file(File(photo), fit: BoxFit.cover)
-              : ColoredBox(
-                  color: c.surfaceAlt,
-                  child: Icon(
-                    Icons.no_photography_outlined,
-                    color: c.textSecondary,
+      leading: SizedBox.square(
+        dimension: _leadingSize,
+        child: hasPhoto
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    child: Image.file(File(photo), fit: BoxFit.cover),
                   ),
-                ),
-        ),
+                  if (app != null)
+                    Align(
+                      alignment: Alignment.bottomRight,
+                      child: SizedBox.square(
+                        dimension: _badgeSize,
+                        child: FittedBox(child: AppIcon(app: app)),
+                      ),
+                    ),
+                ],
+              )
+            : app != null
+                ? Center(child: AppIcon(app: app))
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    child: ColoredBox(
+                      color: c.surfaceAlt,
+                      child: Icon(
+                        Icons.no_photography_outlined,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ),
       ),
-      title: record.packageName,
+      title: app?.label ?? record.packageName,
       subtitle: when,
       trailing: IconButton(
         tooltip: 'Delete',

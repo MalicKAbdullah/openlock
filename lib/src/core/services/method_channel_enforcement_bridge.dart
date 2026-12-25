@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -6,9 +7,40 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 /// Production [IEnforcementBridge] backed by the `openlock/enforcement`
 /// MethodChannel. Native side lives in the Kotlin `EnforcementPlugin`.
 final class MethodChannelEnforcementBridge implements IEnforcementBridge {
-  const MethodChannelEnforcementBridge();
+  MethodChannelEnforcementBridge() {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method != 'newAppsLocked') {
+        throw MissingPluginException(call.method);
+      }
+      _newAppLocks.add(null);
+    });
+  }
 
   static const MethodChannel _channel = MethodChannel('openlock/enforcement');
+
+  final StreamController<void> _newAppLocks = StreamController.broadcast();
+
+  @override
+  Stream<void> get newAppLocks => _newAppLocks.stream;
+
+  @override
+  Future<List<String>> newlyLockedApps() async =>
+      (await _channel.invokeListMethod<String>('newlyLockedApps'))!;
+
+  @override
+  Future<void> acknowledgeNewlyLocked(List<String> packages) => _channel
+      .invokeMethod<void>('acknowledgeNewlyLocked', {'packages': packages});
+
+  @override
+  Future<bool> storesReadable({required bool appSecretsRead}) async =>
+      (await _channel.invokeMethod<bool>(
+        'storesReadable',
+        {'appSecretsRead': appSecretsRead},
+      ))!;
+
+  @override
+  Future<void> resetUnreadableStores() =>
+      _channel.invokeMethod<void>('resetUnreadableStores');
 
   @override
   Future<void> pushConfig(Map<String, dynamic> config) async {

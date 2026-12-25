@@ -16,8 +16,11 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val store = ConfigStore.get(context)
-        val hasWork = store.lockedPackages().isNotEmpty() || store.schedules().length() > 0
-        if (store.pinHash() == null || !hasWork) return
+        val hasWork = store.lockedPackages().isNotEmpty() ||
+            store.schedules().length() > 0 ||
+            store.lockNewApps()
+        // An unreadable store starts the service too, which says so.
+        if (store.isReadable && (store.pinHash() == null || !hasWork)) return
 
         val serviceIntent = Intent(context, OpenLockMonitorService::class.java)
         runCatching {
