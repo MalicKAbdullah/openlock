@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.provider.Settings
 import android.view.ViewTreeObserver
 import android.view.WindowManager
 
@@ -18,6 +19,8 @@ import android.view.WindowManager
  *
  * The window is an accessibility overlay while the optional
  * [OpenLockGuardAccessibilityService] is on, and an app overlay otherwise.
+ * With neither that service nor the permission to draw over apps there is no
+ * window ([LockLogic.overlayWindow]).
  * A window that hides app overlays (Settings, a permission dialog, a banking
  * app guarding its own screen) hides the app overlay but not the
  * accessibility one; [LockActivity] is always up beneath either. While the
@@ -61,11 +64,15 @@ class LockOverlay(private val context: Context) {
     var shownFor: String? = null
         private set
 
+    /** Puts the lock up for [packageName] in the window now wanted, if there can be one. */
     fun show(packageName: String) {
-        if (shownFor == packageName) return
+        if (shownFor == packageName) {
+            sync(packageName)
+            return
+        }
         hide()
+        val type = wantedWindow() ?: return
         LockSession.resetAttempts(packageName)
-        val type = wantedWindow()
         screen = add(packageName, type, atPinPad = false, hidden = hiddenForPrompt(type))
         window = type
         shownFor = packageName
@@ -92,6 +99,10 @@ class LockOverlay(private val context: Context) {
      */
     private fun sync(packageName: String) {
         val type = wantedWindow()
+        if (type == null) {
+            hide()
+            return
+        }
         if (type != window) {
             val old = screen!!
             val oldBeneath = beneathPrompt
@@ -112,14 +123,20 @@ class LockOverlay(private val context: Context) {
             window = type
         }
         val hidden = hiddenForPrompt(type)
+        val lock = screen!!
+        val isHidden = (lock.view.layoutParams as WindowManager.LayoutParams).alpha == 0f
         val beneath = beneathPrompt
-        if (hidden && beneath == null) {
-            beneathPrompt = add(packageName, LockLogic.OverlayWindow.APPLICATION, atPinPad = true, hidden = false)
-            setHidden(screen!!, true)
-        } else if (!hidden && beneath != null) {
+        if (hidden) {
+            // Without the permission there is no app overlay to put beneath;
+            // the lock activity is full screen while its prompt is open.
+            if (beneath == null && Settings.canDrawOverlays(context)) {
+                beneathPrompt = add(packageName, LockLogic.OverlayWindow.APPLICATION, atPinPad = true, hidden = false)
+            }
+            if (!isHidden) setHidden(lock, true)
+        } else if (isHidden || beneath != null) {
             beneathPrompt = null
-            val lock = screen!!
-            setHidden(lock, false)
+            if (isHidden) setHidden(lock, false)
+            if (beneath == null) return
             // The window manager applies the alpha in the relayout that runs
             // before the lock window's next draw; until then the app overlay
             // still covers wherever it is not hidden.
@@ -142,6 +159,7 @@ class LockOverlay(private val context: Context) {
 
     private fun wantedWindow() = LockLogic.overlayWindow(
         accessibilityHost = OpenLockGuardAccessibilityService.connected != null,
+        overlayAllowed = Settings.canDrawOverlays(context),
     )
 
     private fun hiddenForPrompt(type: LockLogic.OverlayWindow) =

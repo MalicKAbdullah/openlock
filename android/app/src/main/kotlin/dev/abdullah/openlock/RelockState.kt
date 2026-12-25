@@ -27,12 +27,6 @@ class RelockState(private val now: () -> Long) {
 
     fun forgetUnlocks() = unlockedAt.clear()
 
-    /** Unlocked, and the screen has stayed on since. */
-    fun unlockedSinceScreenOff(packageName: String): Boolean {
-        val at = unlockedAt[packageName] ?: return false
-        return screenOffAt <= at
-    }
-
     fun isLocked(packageName: String, mode: String, timeoutMinutes: Int): Boolean =
         LockLogic.isLocked(
             mode = mode,

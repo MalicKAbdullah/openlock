@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
@@ -6,8 +8,12 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 /// newest first, read from native storage.
 final class IntruderController extends AsyncNotifier<List<IntruderRecord>> {
   @override
-  Future<List<IntruderRecord>> build() =>
-      ref.watch(enforcementBridgeProvider).getIntruderRecords();
+  Future<List<IntruderRecord>> build() {
+    final bridge = ref.watch(enforcementBridgeProvider);
+    final changes = bridge.intruderChanges.listen((_) => refresh());
+    ref.onDispose(changes.cancel);
+    return bridge.getIntruderRecords();
+  }
 
   Future<void> refresh() async {
     state = await AsyncValue.guard(
@@ -29,4 +35,11 @@ final class IntruderController extends AsyncNotifier<List<IntruderRecord>> {
 final intruderControllerProvider =
     AsyncNotifierProvider<IntruderController, List<IntruderRecord>>(
   IntruderController.new,
+);
+
+/// The photo of the entry with this id, decrypted by the platform and held
+/// only while it is on screen.
+final intruderPhotoProvider =
+    FutureProvider.autoDispose.family<Uint8List, String>(
+  (ref, id) => ref.watch(enforcementBridgeProvider).getIntruderPhoto(id),
 );

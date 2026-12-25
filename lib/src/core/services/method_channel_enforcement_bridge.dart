@@ -9,10 +9,14 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 final class MethodChannelEnforcementBridge implements IEnforcementBridge {
   MethodChannelEnforcementBridge() {
     _channel.setMethodCallHandler((call) async {
-      if (call.method != 'newAppsLocked') {
-        throw MissingPluginException(call.method);
+      switch (call.method) {
+        case 'newAppsLocked':
+          _newAppLocks.add(null);
+        case 'intrudersChanged':
+          _intruderChanges.add(null);
+        default:
+          throw MissingPluginException(call.method);
       }
-      _newAppLocks.add(null);
     });
   }
 
@@ -20,8 +24,17 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
 
   final StreamController<void> _newAppLocks = StreamController.broadcast();
 
+  final StreamController<void> _intruderChanges = StreamController.broadcast();
+
   @override
   Stream<void> get newAppLocks => _newAppLocks.stream;
+
+  @override
+  Stream<void> get intruderChanges => _intruderChanges.stream;
+
+  @override
+  Future<Uint8List> getIntruderPhoto(String id) async =>
+      (await _channel.invokeMethod<Uint8List>('getIntruderPhoto', {'id': id}))!;
 
   @override
   Future<List<String>> newlyLockedApps() async =>

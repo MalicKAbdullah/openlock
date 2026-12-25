@@ -16,7 +16,6 @@ import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import androidx.core.content.ContextCompat
-import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -24,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * with an [ImageReader] and no preview surface. If the camera is unavailable or
  * the permission has not been granted, the event is still recorded — just
  * without a photo. Photos are written to app-private storage and never leave
- * the device.
+ * the device, sealed by [IntruderPhotos].
  *
  * NOTE: silent no-preview capture is device-dependent and cannot be validated
  * without physical hardware; failures degrade gracefully to a photo-less entry.
@@ -127,10 +126,8 @@ object IntruderCapture {
                     val buffer = image.planes[0].buffer
                     val bytes = ByteArray(buffer.remaining())
                     buffer.get(bytes)
-                    val dir = File(context.filesDir, "intruders").apply { mkdirs() }
-                    val file = File(dir, "intruder_${System.currentTimeMillis()}.jpg")
-                    file.writeBytes(bytes)
-                    savedPath = file.absolutePath
+                    savedPath = IntruderPhotos.of(context)
+                        .write(bytes, "intruder_${System.currentTimeMillis()}")
                 } catch (_: Exception) {
                     // fall through with null path
                 } finally {

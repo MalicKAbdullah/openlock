@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -99,18 +97,19 @@ class _IntruderRow extends ConsumerWidget {
     final c = SuiteColors.of(context);
     final app = ref.watch(appByPackageProvider(record.packageName));
     final when = DateFormat.yMMMd().add_jm().format(record.timestamp);
-    final photo = record.photoPath;
-    final hasPhoto = photo != null && File(photo).existsSync();
+    final photo = record.hasPhoto
+        ? ref.watch(intruderPhotoProvider(record.id)).valueOrNull
+        : null;
     return AppListRow(
       leading: SizedBox.square(
         dimension: _leadingSize,
-        child: hasPhoto
+        child: photo != null
             ? Stack(
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    child: Image.file(File(photo), fit: BoxFit.cover),
+                    child: Image.memory(photo, fit: BoxFit.cover),
                   ),
                   if (app != null)
                     Align(

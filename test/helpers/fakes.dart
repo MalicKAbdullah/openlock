@@ -238,8 +238,24 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
     deviceAdminActive = false;
   }
 
+  final StreamController<void> _intruders = StreamController.broadcast();
+
   @override
-  Future<List<IntruderRecord>> getIntruderRecords() async => records;
+  Stream<void> get intruderChanges => _intruders.stream;
+
+  /// The platform writes a log entry.
+  void recordIntruder(IntruderRecord record) {
+    records.add(record);
+    _intruders.add(null);
+  }
+
+  @override
+  Future<Uint8List> getIntruderPhoto(String id) async => photos[id]!;
+
+  final Map<String, Uint8List> photos = {};
+
+  @override
+  Future<List<IntruderRecord>> getIntruderRecords() async => [...records];
 
   @override
   Future<void> deleteIntruderRecord(String id) async =>

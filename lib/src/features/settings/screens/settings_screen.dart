@@ -354,10 +354,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         : Icons.error_outline,
                     title: 'Uninstall screen guard',
                     subtitle: screenGuardAccess
-                        ? 'PIN required on OpenLock\'s App info and uninstall '
-                            'screens'
-                        : 'Enable in Accessibility to guard OpenLock\'s App '
-                            'info and uninstall screens',
+                        ? 'PIN required on Android\'s pages about OpenLock'
+                        : 'Enable in Accessibility to guard Android\'s pages '
+                            'about OpenLock',
                     showChevron: false,
                     trailing: screenGuardAccess
                         ? null

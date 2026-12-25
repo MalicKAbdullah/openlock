@@ -17,12 +17,16 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 import java.util.Calendar
+import kotlin.concurrent.thread
 
 /**
  * Persistent foreground service that keeps [LockOverlay] over every locked
  * app on screen that is not in an unlocked session (per relock policy +
- * schedules), and [LockActivity] beneath it.
+ * schedules), and [LockActivity] beneath it. Where Android lets it add no
+ * window, only the lock activity is left, where Android still starts it.
  * It learns which apps are on screen from [UsageStatsManager].
  */
 class OpenLockMonitorService : Service() {
@@ -33,7 +37,15 @@ class OpenLockMonitorService : Service() {
     private lateinit var overlay: LockOverlay
     private val handler = Handler(Looper.getMainLooper())
 
-    private val onUnlocked: (String) -> Unit = { if (overlay.shownFor == it) overlay.hide() }
+    /** The app the lock is wanted on, whether or not a window can show it. */
+    private var lockTarget: String? = null
+
+    private val onUnlocked: (String) -> Unit = {
+        if (lockTarget == it) {
+            lockTarget = null
+            overlay.hide()
+        }
+    }
 
     private var foregroundPackages: Set<String> = emptySet()
 
@@ -50,7 +62,7 @@ class OpenLockMonitorService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     handler.removeCallbacks(poller)
                     LockSession.relock.screenTurnedOff()
-                    syncOverlay()
+                    syncLock()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     reopenStore()
@@ -75,14 +87,30 @@ class OpenLockMonitorService : Service() {
         if (!store.isReadable && store.open()) NewApps.reconcileInBackground(this)
     }
 
-    /** Whether the notification on screen says the store can be read. */
-    private var notifiedReadable = true
+    /** What the notification on screen says. */
+    private var notified = Protection.GUARDING
+
+    private enum class Protection { GUARDING, UNREADABLE, CANNOT_LOCK }
+
+    /** Whether locked apps can be locked. */
+    private fun protection(): Protection {
+        if (!store.isReadable) return Protection.UNREADABLE
+        val window = LockLogic.overlayWindow(
+            accessibilityHost = OpenLockGuardAccessibilityService.connected != null,
+            overlayAllowed = Settings.canDrawOverlays(this),
+        )
+        return if (window != null || LockLogic.activityStartsWithoutAWindow(Build.VERSION.SDK_INT)) {
+            Protection.GUARDING
+        } else {
+            Protection.CANNOT_LOCK
+        }
+    }
 
     private val poller = object : Runnable {
         override fun run() {
             try {
                 // The app reopens or rebuilds the store too.
-                if (store.isReadable != notifiedReadable) {
+                if (protection() != notified) {
                     startForeground(NOTIFICATION_ID, buildNotification())
                 }
                 tick()
@@ -121,12 +149,23 @@ class OpenLockMonitorService : Service() {
         store.open()
         startForeground(NOTIFICATION_ID, buildNotification())
         NewApps.reconcileInBackground(this)
+        sealIntruderPhotosInBackground()
         state.set(true)
         handler.removeCallbacks(poller)
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
             handler.post(poller)
         }
         return START_STICKY
+    }
+
+    /** After an update, without waiting for the app to be opened. */
+    private fun sealIntruderPhotosInBackground() {
+        if (!store.isReadable) return
+        thread(name = "openlock-seal-photos") {
+            // Left in the clear, a photo is sealed at the next start.
+            runCatching { store.sealIntruderPhotos(IntruderPhotos.of(this)) }
+                .onFailure { Log.e(TAG, "Intruder photos could not be sealed", it) }
+        }
     }
 
     override fun onDestroy() {
@@ -158,11 +197,11 @@ class OpenLockMonitorService : Service() {
         // off or nothing was hidden.)
         for (pkg in current) OpenLockNotificationListenerService.onAppForegrounded(pkg)
 
-        syncOverlay()
+        syncLock()
         // The lock is the overlay and the lock activity together: the
         // activity is (re)started for as long as the locked app is on screen
-        // without it, and closed once the overlay is no longer up for its app.
-        val target = overlay.shownFor
+        // without it, and closed once the lock is no longer wanted on its app.
+        val target = lockTarget
         val lockActivity = LockSession.lockActivity
         if (lockActivity != null && lockActivity.lockedPackage != target) {
             lockActivity.finish()
@@ -176,14 +215,15 @@ class OpenLockMonitorService : Service() {
      * triggered: it runs on every poll against every app on screen, so no
      * way of bringing a locked app on screen has to be noticed as it happens.
      */
-    private fun syncOverlay() {
-        val shownFor = overlay.shownFor
+    private fun syncLock() {
+        val shownFor = lockTarget
         val target = LockLogic.lockTarget(
             shownFor = shownFor,
             onScreen = foregroundPackages,
             held = shownFor != null && LockSession.lockActivity?.lockedPackage == shownFor,
             needsLock = { it != packageName && needsLock(it) },
         )
+        lockTarget = target
         if (target == null) overlay.hide() else overlay.show(target)
     }
 
@@ -192,14 +232,13 @@ class OpenLockMonitorService : Service() {
         if (store.pinHash() == null) return false
 
         // Uninstall protection: guard the OS screens about OpenLock itself
-        // (App info, uninstall dialog, device-admin deactivation), as read by
-        // OpenLockGuardAccessibilityService. Checked before the locked set
+        // (App info, permission and access pages, uninstall dialog), as read
+        // by OpenLockGuardAccessibilityService. Checked before the locked set
         // because Settings is not in it.
         if (store.preventUninstall() && GuardedScreen.isShowing(pkg)) {
-            // Respect an in-session unlock so the user can actually reach the
-            // deactivate screen after authenticating; re-lock once the screen
-            // has turned off since.
-            return !LockSession.relock.unlockedSinceScreenOff(pkg)
+            // An unlock, or the owner being sent here by OpenLock itself,
+            // holds while the user stays in that app.
+            return LockSession.relock.isLocked(pkg, "immediately", 0)
         }
 
         val locked = store.lockedPackages().contains(pkg) ||
@@ -261,22 +300,26 @@ class OpenLockMonitorService : Service() {
             )
         }
 
-        notifiedReadable = store.isReadable
+        notified = protection()
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val (title, text) = when (notified) {
+            Protection.GUARDING ->
+                "OpenLock is protecting your apps" to "Locked apps stay behind your PIN."
+            Protection.UNREADABLE ->
+                "Your apps are not locked" to
+                    "OpenLock can't read its lock settings. Open it to fix this."
+            Protection.CANNOT_LOCK ->
+                "Your apps are not locked" to
+                    "Allow OpenLock to display over other apps."
+        }
         return builder
-            .setContentTitle(
-                if (store.isReadable) "OpenLock is protecting your apps"
-                else "Your apps are not locked",
-            )
-            .setContentText(
-                if (store.isReadable) "Locked apps stay behind your PIN."
-                else "OpenLock can't read its lock settings. Open it to fix this.",
-            )
+            .setContentTitle(title)
+            .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
             .setContentIntent(pending)
@@ -286,6 +329,7 @@ class OpenLockMonitorService : Service() {
     companion object {
         val state = ServiceState()
 
+        private const val TAG = "OpenLockMonitor"
         private const val CHANNEL_ID = "openlock_monitor"
         private const val NOTIFICATION_ID = 4711
         private const val POLL_INTERVAL_MS = 300L
