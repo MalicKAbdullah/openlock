@@ -13,11 +13,17 @@ void main() {
         windowPackage: windowPackage,
         windowClass: windowClass,
         nodes: nodes,
-        ownLabel: 'OpenLock',
+        ownNames: const {'OpenLock', 'OpenLock uninstall guard'},
         ownPackage: 'dev.abdullah.openlock',
       );
 
-  ScreenNode n(String? viewId, String? text) => (viewId: viewId, text: text);
+  // A list row's title sits inside the clickable row; nothing else does.
+  ScreenNode n(String? viewId, String? text) => (
+        viewId: viewId,
+        text: text,
+        inClickable:
+            viewId == 'android:id/title' || viewId == 'android:id/summary',
+      );
 
   List<ScreenNode> pixelAppInfo(String label) => [
         n(null, 'App info'),
@@ -89,6 +95,25 @@ void main() {
         ],
       ),
       isFalse,
+    );
+  });
+
+  test('guards pages titled by name alone, whatever their ids', () {
+    for (final name in ['OpenLock', 'OpenLock uninstall guard']) {
+      expect(about(settings, subSettings, [n(null, name)]), isTrue);
+    }
+  });
+
+  test('guards a header that Android marks clickable', () {
+    expect(
+      about(settings, subSettings, [
+        (
+          viewId: 'com.android.settings:id/entity_header_title',
+          text: 'OpenLock',
+          inClickable: true,
+        ),
+      ]),
+      isTrue,
     );
   });
 

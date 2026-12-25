@@ -107,9 +107,26 @@ object LockLogic {
     /** The window types the lock overlay can take. */
     enum class OverlayWindow { ACCESSIBILITY, APPLICATION }
 
-    /** The window type of the lock overlay: an accessibility overlay while the guard can host one. */
-    fun overlayWindow(accessibilityHost: Boolean): OverlayWindow =
-        if (accessibilityHost) OverlayWindow.ACCESSIBILITY else OverlayWindow.APPLICATION
+    /**
+     * The window type of the lock overlay: an accessibility overlay while the
+     * guard can host one, else an app overlay while OpenLock may draw over
+     * apps. Null when Android lets it add no window at all.
+     */
+    fun overlayWindow(accessibilityHost: Boolean, overlayAllowed: Boolean): OverlayWindow? =
+        when {
+            accessibilityHost -> OverlayWindow.ACCESSIBILITY
+            overlayAllowed -> OverlayWindow.APPLICATION
+            else -> null
+        }
+
+    /**
+     * Whether the lock activity can be put over a locked app when no lock
+     * window can be added. From Android 10 an app with no window and no
+     * overlay permission cannot start an activity from the background, and
+     * turning the screen off instead would repeat on every wake, with the
+     * locked app still in front.
+     */
+    fun activityStartsWithoutAWindow(sdk: Int): Boolean = sdk < 29
 
     /**
      * Whether the lock window steps aside for the biometric prompt: kept

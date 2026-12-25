@@ -119,12 +119,12 @@ void main() {
       'id': 'abc',
       'package': 'com.social',
       'timestamp': 1700000000000,
-      'photoPath': '/data/x.jpg',
+      'hasPhoto': true,
     });
     expect(record.id, 'abc');
     expect(record.packageName, 'com.social');
     expect(record.timestamp.millisecondsSinceEpoch, 1700000000000);
-    expect(record.photoPath, '/data/x.jpg');
+    expect(record.hasPhoto, isTrue);
   });
 
   test('LockSchedule JSON round-trip', () {

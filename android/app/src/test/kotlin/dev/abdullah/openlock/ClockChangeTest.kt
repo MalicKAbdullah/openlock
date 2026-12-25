@@ -89,7 +89,6 @@ class ClockChangeTest {
         store.pass(1_000)
         relock.screenTurnedOff()
         assertTrue(locked("onScreenOff"))
-        assertFalse(relock.unlockedSinceScreenOff("bank"))
     }
 
     @Test

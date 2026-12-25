@@ -42,4 +42,30 @@ void main() {
     expect(find.text('com.gone'), findsOneWidget);
     expect(find.byType(AppIcon), findsOneWidget);
   });
+
+  testWidgets('shows an entry written while the log is open', (tester) async {
+    final bridge = FakeEnforcementBridge();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [enforcementBridgeProvider.overrideWithValue(bridge)],
+        child: MaterialApp(
+          theme: AppTheme.build(Brightness.light, accent: AppAccents.openlock),
+          home: const IntruderLogScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No intruder events'), findsOneWidget);
+
+    bridge.recordIntruder(
+      IntruderRecord(
+        id: '1',
+        packageName: 'com.bank',
+        timestamp: DateTime(2026),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('com.bank'), findsOneWidget);
+  });
 }

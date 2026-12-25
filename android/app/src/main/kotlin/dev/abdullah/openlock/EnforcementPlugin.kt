@@ -52,6 +52,10 @@ class EnforcementPlugin(private val activity: Activity) :
 
     private val onNewApps: () -> Unit = { channel?.invokeMethod("newAppsLocked", null) }
 
+    private val onIntruder: () -> Unit = {
+        mainHandler.post { channel?.invokeMethod("intrudersChanged", null) }
+    }
+
     /** App list and icon rendering; independent requests, so two workers. */
     private val appsExecutor: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -60,10 +64,12 @@ class EnforcementPlugin(private val activity: Activity) :
             it.setMethodCallHandler(this)
         }
         NewApps.listeners += onNewApps
+        storeExecutor.execute { store.intruderListeners += onIntruder }
     }
 
     fun dispose() {
         NewApps.listeners -= onNewApps
+        storeExecutor.execute { store.intruderListeners -= onIntruder }
         channel?.setMethodCallHandler(null)
         channel = null
         storeExecutor.shutdown()
@@ -169,8 +175,16 @@ class EnforcementPlugin(private val activity: Activity) :
                 deactivateDeviceAdmin()
                 result.success(null)
             }
-            "getIntruderRecords" ->
-                replyFrom(storeExecutor, result) { store.intruderRecords() }
+            "getIntruderRecords" -> replyFrom(storeExecutor, result) {
+                store.sealIntruderPhotos(IntruderPhotos.of(activity))
+                store.intruderRecords()
+            }
+            "getIntruderPhoto" -> {
+                val id = call.argument<String>("id")!!
+                replyFrom(storeExecutor, result) {
+                    IntruderPhotos.of(activity).read(store.intruderPhotoPath(id)!!)
+                }
+            }
             "deleteIntruderRecord" -> {
                 val id = call.argument<String>("id")
                 replyFrom(storeExecutor, result) {
@@ -482,6 +496,7 @@ class EnforcementPlugin(private val activity: Activity) :
         // from this activity; the Settings screen re-reads the admin state on
         // resume.
         runCatching { activity.startActivityForResult(intent, REQ_DEVICE_ADMIN) }
+            .onSuccess { admitOwnerToSettings() }
     }
 
     private fun deactivateDeviceAdmin() {
@@ -490,7 +505,15 @@ class EnforcementPlugin(private val activity: Activity) :
 
     private fun launch(intent: Intent) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { activity.startActivity(intent) }
+        runCatching { activity.startActivity(intent) }.onSuccess { admitOwnerToSettings() }
+    }
+
+    /**
+     * Only the unlocked app asks for these screens, so the owner is not asked
+     * for the PIN again on the Settings page it sent them to.
+     */
+    private fun admitOwnerToSettings() {
+        LockSession.relock.unlocked(UninstallGuard.SETTINGS_PACKAGE)
     }
 
     companion object {

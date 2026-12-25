@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// What locking an app could cost the user, read from the platform: the
 /// kinds of app the phone cannot be used without.
 enum LockoutRisk {
@@ -115,7 +117,7 @@ final class IntruderRecord {
     required this.id,
     required this.packageName,
     required this.timestamp,
-    this.photoPath,
+    this.hasPhoto = false,
   });
 
   factory IntruderRecord.fromMap(Map<Object?, Object?> map) => IntruderRecord(
@@ -124,13 +126,13 @@ final class IntruderRecord {
         timestamp: DateTime.fromMillisecondsSinceEpoch(
           (map['timestamp'] as num?)?.toInt() ?? 0,
         ),
-        photoPath: map['photoPath'] as String?,
+        hasPhoto: map['hasPhoto']! as bool,
       );
 
   final String id;
   final String packageName;
   final DateTime timestamp;
-  final String? photoPath;
+  final bool hasPhoto;
 }
 
 /// The bridge to the native enforcement layer (`openlock/enforcement`
@@ -209,7 +211,13 @@ abstract interface class IEnforcementBridge {
   /// Callers MUST have re-authenticated the user in-app first.
   Future<void> deactivateDeviceAdmin();
 
+  /// Fires when the platform has written an intruder log entry.
+  Stream<void> get intruderChanges;
+
   Future<List<IntruderRecord>> getIntruderRecords();
+
+  /// The decrypted JPEG of the entry [id], which has a photo.
+  Future<Uint8List> getIntruderPhoto(String id);
   Future<void> deleteIntruderRecord(String id);
   Future<void> clearIntruderRecords();
 }

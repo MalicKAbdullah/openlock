@@ -1,0 +1,4 @@
+Uninstall protection asks for your PIN on more of Android's pages about OpenLock.
+OpenLock tells you when Android no longer lets it lock your apps.
+The intruder log updates by itself.
+Intruder photos are encrypted on your phone.

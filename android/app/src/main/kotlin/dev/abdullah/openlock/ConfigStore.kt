@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * The enforcement config the native monitor reads, the intruder log and the
@@ -158,16 +159,45 @@ class ConfigStore private constructor(private val context: Context) {
         }
     }
 
+    /** Told, on any thread, when an entry is written to the intruder log. */
+    val intruderListeners = CopyOnWriteArraySet<() -> Unit>()
+
     fun addIntruder(packageName: String, timestamp: Long, photoPath: String?) {
-        val array = intruderArray()
-        val entry = JSONObject().apply {
-            put("id", UUID.randomUUID().toString())
-            put("package", packageName)
-            put("timestamp", timestamp)
-            put("photoPath", photoPath ?: JSONObject.NULL)
+        synchronized(this) {
+            val array = intruderArray()
+            val entry = JSONObject().apply {
+                put("id", UUID.randomUUID().toString())
+                put("package", packageName)
+                put("timestamp", timestamp)
+                put("photoPath", photoPath ?: JSONObject.NULL)
+            }
+            array.put(entry)
+            prefs.edit().putString(KEY_INTRUDERS, array.toString()).apply()
         }
-        array.put(entry)
-        prefs.edit().putString(KEY_INTRUDERS, array.toString()).apply()
+        for (listener in intruderListeners) listener()
+    }
+
+    /** Seals any photo an earlier version stored in the clear. */
+    @Synchronized
+    fun sealIntruderPhotos(photos: IntruderPhotos) {
+        val array = intruderArray()
+        val entries = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        photos.migrate(entries.mapNotNull { it.opt("photoPath") as? String }) { moved ->
+            for (entry in entries) {
+                val old = entry.opt("photoPath") as? String ?: continue
+                if (old in moved) entry.put("photoPath", moved[old] ?: JSONObject.NULL)
+            }
+            prefs.edit().putString(KEY_INTRUDERS, array.toString()).commit()
+        }
+    }
+
+    /** The path of the photo of the entry [id], or null if it has none. */
+    fun intruderPhotoPath(id: String): String? {
+        val array = intruderArray()
+        return (0 until array.length())
+            .mapNotNull { array.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == id }
+            ?.opt("photoPath") as? String
     }
 
     fun intruderRecords(): List<Map<String, Any?>> {
@@ -180,15 +210,14 @@ class ConfigStore private constructor(private val context: Context) {
                     "id" to obj.optString("id"),
                     "package" to obj.optString("package"),
                     "timestamp" to obj.optLong("timestamp"),
-                    "photoPath" to obj.opt("photoPath").let {
-                        if (it == JSONObject.NULL) null else it as? String
-                    },
+                    "hasPhoto" to (obj.opt("photoPath") is String),
                 ),
             )
         }
         return list
     }
 
+    @Synchronized
     fun deleteIntruder(id: String) {
         val array = intruderArray()
         val kept = JSONArray()
@@ -205,6 +234,7 @@ class ConfigStore private constructor(private val context: Context) {
         prefs.edit().putString(KEY_INTRUDERS, kept.toString()).apply()
     }
 
+    @Synchronized
     fun clearIntruders() {
         val array = intruderArray()
         for (i in 0 until array.length()) {

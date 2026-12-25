@@ -2,6 +2,8 @@ package dev.abdullah.openlock
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.pm.ComponentInfo
+import android.content.pm.PackageManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -21,6 +23,18 @@ class OpenLockGuardAccessibilityService : AccessibilityService() {
 
     private var windowPackage: String? = null
     private var windowClass: String? = null
+
+    /** Read per event, so they follow the current locale. */
+    private fun ownNames(): Set<String> {
+        val info = packageManager.getPackageInfo(
+            packageName,
+            PackageManager.GET_SERVICES or PackageManager.GET_RECEIVERS,
+        )
+        val components: List<ComponentInfo> =
+            info.services.orEmpty().toList() + info.receivers.orEmpty()
+        return components.mapTo(HashSet()) { it.loadLabel(packageManager).toString() }
+            .apply { add(applicationInfo.loadLabel(packageManager).toString()) }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val type = event.eventType
@@ -47,7 +61,7 @@ class OpenLockGuardAccessibilityService : AccessibilityService() {
             windowPackage = rootPkg,
             windowClass = if (windowPackage == rootPkg) windowClass else null,
             nodes = flatten(root),
-            ownLabel = applicationInfo.loadLabel(packageManager).toString(),
+            ownNames = ownNames(),
             ownPackage = packageName,
         )
         if (about) GuardedScreen.set(rootPkg) else GuardedScreen.clear()
@@ -72,14 +86,15 @@ class OpenLockGuardAccessibilityService : AccessibilityService() {
 
     private fun flatten(root: AccessibilityNodeInfo): List<ScreenNode> {
         val out = ArrayList<ScreenNode>()
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        stack.addLast(root)
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
+        stack.addLast(root to false)
         while (stack.isNotEmpty() && out.size < MAX_NODES) {
-            val node = stack.removeLast()
+            val (node, ancestorClickable) = stack.removeLast()
+            val inClickable = ancestorClickable || node.isClickable
             val text = node.text?.toString() ?: node.contentDescription?.toString()
-            out.add(ScreenNode(node.viewIdResourceName, text))
+            out.add(ScreenNode(text, inClickable, node.viewIdResourceName))
             for (i in node.childCount - 1 downTo 0) {
-                node.getChild(i)?.let { stack.addLast(it) }
+                node.getChild(i)?.let { stack.addLast(it to inClickable) }
             }
         }
         return out

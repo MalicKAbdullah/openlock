@@ -19,10 +19,20 @@ class UninstallGuardMatchingTest {
         UninstallGuard.isAboutOwnApp(
             windowPackage = windowPkg,
             windowClass = cls,
-            nodes = nodes.map { ScreenNode(it.first, it.second) },
-            ownLabel = label,
+            nodes = nodes.map { node(it.first, it.second) },
+            ownNames = setOf(label, "OpenLock uninstall guard", "OpenLock notification privacy"),
             ownPackage = pkg,
         )
+
+    // A list row's title sits inside the clickable row; nothing else does.
+    private fun node(viewId: String?, text: String?) = ScreenNode(
+        text,
+        inClickable = viewId == "android:id/title" || viewId == "android:id/summary" ||
+            viewId?.endsWith(":id/app_name") == true ||
+            viewId == "com.android.settings:id/title" || viewId == "com.android.settings:id/summary" ||
+            viewId == "row",
+        viewId = viewId,
+    )
 
     private val settings = UninstallGuard.SETTINGS_PACKAGE
     private val subSettings = "com.android.settings.SubSettings"
@@ -79,6 +89,61 @@ class UninstallGuardMatchingTest {
                 null to "Storage & cache",
                 "com.android.settings:id/entity_header_title" to "OpenLock",
                 "com.android.settings:id/button1" to "Clear storage",
+            ),
+        )
+    }
+
+    @Test
+    fun guardsAppPagesThatCarryNoViewIds() {
+        // Compose Settings pages: the header is bare text, outside any row.
+        assertTrue(
+            about(
+                settings,
+                "com.android.settings.spa.SpaActivity",
+                null to "App info",
+                null to "OpenLock",
+                null to "Force stop",
+            ),
+        )
+    }
+
+    @Test
+    fun guardsEveryPageTitledByAComponentOfOpenLock() {
+        for (name in listOf("OpenLock uninstall guard", "OpenLock notification privacy", pkg)) {
+            assertTrue(
+                name,
+                about(settings, subSettings, null to name, "row" to "Allowed"),
+            )
+        }
+    }
+
+    @Test
+    fun doesNotGuardListRowsNamingOpenLock() {
+        // Compose special-access lists: the name is a child of a clickable row.
+        assertFalse(
+            about(
+                settings,
+                "com.android.settings.spa.SpaActivity",
+                null to "Display over other apps",
+                "row" to "OpenLock",
+                "row" to "Chrome",
+            ),
+        )
+    }
+
+    @Test
+    fun guardsAHeaderThatAndroidMarksClickable() {
+        // Usage access and notification access: the whole header block takes clicks.
+        assertTrue(
+            UninstallGuard.isAboutOwnApp(
+                windowPackage = settings,
+                windowClass = "com.android.settings.Settings\$AppUsageAccessSettingsActivity",
+                nodes = listOf(
+                    ScreenNode("App usage data"),
+                    ScreenNode(label, inClickable = true, viewId = "com.android.settings:id/entity_header_title"),
+                ),
+                ownNames = setOf(label),
+                ownPackage = pkg,
             ),
         )
     }

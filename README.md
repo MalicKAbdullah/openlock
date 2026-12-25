@@ -65,7 +65,7 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 
 ## Privacy and permissions
 
-Your locked apps, schedules and settings stay on the phone, encrypted with AES-256-GCM. The part the lock screen reads is in Android's EncryptedSharedPreferences. Your PIN is stored only as a salted PBKDF2 hash. Intruder photos are in the app's private storage, where other apps cannot read them. OpenLock opts out of Android's cloud backup and device-to-device transfer, so its data is not copied off the phone.
+Your locked apps, schedules and settings stay on the phone, encrypted with AES-256-GCM. The part the lock screen reads is in Android's EncryptedSharedPreferences. Your PIN is stored only as a salted PBKDF2 hash. Intruder photos are encrypted with AES-256-GCM under a key in the Android Keystore. OpenLock opts out of Android's cloud backup and device-to-device transfer, so its data is not copied off the phone.
 
 Network requests:
 
@@ -100,6 +100,7 @@ There are no accounts, ads, analytics or crash reporting.
 - Without the accessibility service, a pop-up window can show a locked app over screens that hide overlays, such as Settings.
 - Uninstall protection does not stop ADB, Safe Mode or a factory reset.
 - The uninstall screen guard may not recognise the Settings screens of every phone maker.
+- On Android 10 and later, without the display over other apps permission and without the accessibility service, no lock can be shown. The notification says so.
 - Android only. iOS does not let one app lock another.
 
 ## Questions

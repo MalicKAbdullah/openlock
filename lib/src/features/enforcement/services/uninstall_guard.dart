@@ -1,27 +1,25 @@
-/// One node of the active window's accessibility tree: its resource id (e.g.
-/// `com.android.settings:id/entity_header_title`) and its visible text or
-/// content description.
-typedef ScreenNode = ({String? viewId, String? text});
+/// One node of the active window's accessibility tree: its visible text or
+/// content description, whether it or an ancestor of it takes clicks, and its
+/// resource id (e.g. `com.android.settings:id/entity_header_title`).
+typedef ScreenNode = ({String? viewId, String? text, bool inClickable});
 
 /// Pure decision for the uninstall-protection screen guard, mirrored exactly by
 /// the Kotlin `UninstallGuard`. Decides whether the active window is an OS
-/// screen *about OpenLock itself* that could remove it: its App info page (and
-/// sub-pages), its uninstall confirmation, or the device-admin deactivation
-/// screen naming it.
+/// screen *about OpenLock itself* that could weaken or remove it.
 ///
-/// Screens are identified by what they show (read by OpenLock's accessibility
-/// service), never by activity class alone: the same Settings activities and
-/// installer dialogs serve every app, and lists that merely contain OpenLock's
-/// row (Apps list, Settings search results, the device-admin list) must not
-/// match.
+/// A screen is about OpenLock when it names one of OpenLock's own components
+/// (or its package) as its subject, in the names the system shows, so no
+/// translated wording is matched. In Settings, a subject is a header or title,
+/// never a row: it lies outside anything clickable, or carries a header view
+/// id where Android makes the whole header block clickable.
 abstract final class UninstallGuard {
   const UninstallGuard._();
 
   static const String settingsPackage = 'com.android.settings';
 
   /// Resource-id suffixes of the single-app header in Settings: the App info
-  /// header (SettingsLib EntityHeaderController, used by AOSP and One UI) and
-  /// the device-admin activate/deactivate screen's app name.
+  /// header (SettingsLib EntityHeaderController) and the device-admin screen's
+  /// app name.
   static const List<String> headerIdSuffixes = [
     ':id/entity_header_title',
     ':id/admin_name',
@@ -39,41 +37,43 @@ abstract final class UninstallGuard {
       package.endsWith('.packageinstaller');
 
   /// [windowPackage]/[windowClass] come from the latest window-state change;
-  /// [nodes] is the active window's flattened tree; [ownLabel] is OpenLock's
-  /// label in the current locale and [ownPackage] its package name.
+  /// [nodes] is the active window's flattened tree; [ownNames] are the labels
+  /// of OpenLock and its components in the current locale and [ownPackage] its
+  /// package name.
   static bool isAboutOwnApp({
     required String windowPackage,
     String? windowClass,
     required List<ScreenNode> nodes,
-    required String ownLabel,
+    required Set<String> ownNames,
     required String ownPackage,
   }) {
+    bool mentionsUs(ScreenNode n) =>
+        ownNames.any((name) => _mentions(n.text, name, ownPackage));
+
     // The uninstaller dialog only ever concerns one app; it names it in the
     // title (AOSP) or message (One UI).
-    if (isPackageInstaller(windowPackage)) {
-      return nodes.any((n) => _mentions(n.text, ownLabel, ownPackage));
-    }
+    if (isPackageInstaller(windowPackage)) return nodes.any(mentionsUs);
     if (windowPackage != settingsPackage) return false;
 
-    final headerNamesUs = nodes.any((n) {
-      final id = n.viewId;
-      final text = n.text;
-      if (id == null || text == null) return false;
-      return headerIdSuffixes.any(id.endsWith) &&
-          (_sameText(text, ownLabel) || text.trim() == ownPackage);
+    final titledByUs = nodes.any((n) {
+      final text = n.text?.trim();
+      final isHeader = !n.inClickable ||
+          headerIdSuffixes.any((id) => n.viewId?.endsWith(id) ?? false);
+      return isHeader &&
+          text != null &&
+          (text == ownPackage || ownNames.any((name) => _sameText(text, name)));
     });
-    if (headerNamesUs) return true;
+    if (titledByUs) return true;
 
     // DeviceAdminAdd is a single-app screen; its body text names the admin
-    // app even where the OEM layout lacks the AOSP header id.
+    // app even where the OEM layout puts the name elsewhere.
     final isDeviceAdminAdd =
         windowClass?.toLowerCase().contains(_deviceAdminAddClass) ?? false;
-    return isDeviceAdminAdd &&
-        nodes.any((n) => _mentions(n.text, ownLabel, ownPackage));
+    return isDeviceAdminAdd && nodes.any(mentionsUs);
   }
 
-  static bool _sameText(String text, String label) =>
-      text.trim().toLowerCase() == label.trim().toLowerCase();
+  static bool _sameText(String text, String name) =>
+      text.toLowerCase() == name.trim().toLowerCase();
 
   /// [text] names the app: its package name, or its label as a whole word
   /// ("OpenLock" in "Uninstall OpenLock?" but not in "OpenLockPro").
