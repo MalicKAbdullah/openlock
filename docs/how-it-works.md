@@ -20,6 +20,8 @@ The lock covers a locked app wherever it is shown live. Two things are outside i
 
 Cross-app locking is Android only. iOS does not allow one app to lock another.
 
+Relocking measures time since boot, which no clock or time zone setting moves. Schedules follow the phone's clock and time zone, so changing either can step into or out of a schedule's hours. Lock an app outright if it must not depend on the clock.
+
 ## Newly installed apps
 
 With "Lock newly installed apps" on, OpenLock compares the installed apps with those it saw last: when an app is installed or removed while the lock service runs, when the service starts, and when OpenLock opens. An app that is new, or was installed again, is locked at once. An update is not a new install. A quiet notification says which app was locked, if notifications are allowed.

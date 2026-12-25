@@ -9,15 +9,23 @@ import org.junit.Test
 
 class ForegroundTrackerTest {
 
-    private val tracker = ForegroundTracker(startTime = 0L)
+    private val tracker = ForegroundTracker()
+    private val log = ArrayList<ForegroundTracker.Event>()
     private var clock = 0L
 
     /** Applies [events] as one poll, each a millisecond after the last. */
     private fun poll(vararg events: Pair<Int, String>) {
-        tracker.beginBatch()
-        for ((type, activity) in events) {
-            tracker.accept(++clock, type, activity.substringBefore('/'), activity.substringAfter('/'))
-        }
+        for ((type, activity) in events) log(++clock, type, activity)
+        refresh()
+    }
+
+    private fun log(time: Long, type: Int, activity: String) {
+        val (packageName, className) = activity.split('/')
+        log.add(ForegroundTracker.Event(time, type, packageName, className))
+    }
+
+    private fun refresh() = tracker.refresh(now = clock, bootTime = 0L) { begin, end ->
+        log.filter { it.time >= begin && it.time < end }
     }
 
     private fun onScreen() = tracker.resumedPackages()
@@ -154,20 +162,19 @@ class ForegroundTrackerTest {
     fun eventsSharingTheCursorTimestampAreAppliedOnce() {
         // Each poll queries from the newest timestamp seen, so it gets that
         // instant's events again, plus any logged in the same millisecond since.
-        tracker.beginBatch()
-        tracker.accept(5, ACTIVITY_RESUMED, "shop", "Main")
-        tracker.accept(5, ACTIVITY_RESUMED, "notes", "Editor")
-        tracker.beginBatch()
-        tracker.accept(5, ACTIVITY_RESUMED, "shop", "Main")
-        tracker.accept(5, ACTIVITY_RESUMED, "notes", "Editor")
-        tracker.accept(5, ACTIVITY_PAUSED, "notes", "Editor")
-        tracker.accept(6, ACTIVITY_STOPPED, "notes", "Editor")
-        assertEquals(5 + 1L, tracker.cursor)
+        log(5, ACTIVITY_RESUMED, "shop/Main")
+        log(5, ACTIVITY_RESUMED, "notes/Editor")
+        clock = 6
+        refresh()
+        log(5, ACTIVITY_PAUSED, "notes/Editor")
+        log(6, ACTIVITY_STOPPED, "notes/Editor")
+        refresh()
         assertEquals(setOf("shop"), onScreen())
-        tracker.beginBatch()
-        tracker.accept(6, ACTIVITY_STOPPED, "notes", "Editor")
-        tracker.accept(7, ACTIVITY_PAUSED, "shop", "Main")
-        tracker.accept(7, ACTIVITY_STOPPED, "shop", "Main")
+        log(7, ACTIVITY_PAUSED, "shop/Main")
+        log(7, ACTIVITY_STOPPED, "shop/Main")
+        clock = 7
+        refresh()
+        refresh()
         assertEquals(emptySet<String>(), onScreen())
     }
 }

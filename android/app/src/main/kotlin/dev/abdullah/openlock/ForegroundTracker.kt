@@ -16,10 +16,22 @@ package dev.abdullah.openlock
  * turns off, which pauses every activity; each one that returns is resumed
  * again afterwards.
  *
- * Counts are not idempotent, so every event is applied exactly once: the
- * cursor is the newest timestamp applied plus how many events carried it.
+ * Counts are not idempotent, so every event is applied exactly once: each
+ * [refresh] queries from the newest stamp applied and skips the events already
+ * applied at it.
+ *
+ * Stamps are wall-clock times, and Android moves all of them when the clock is
+ * changed. Finding the newest applied events at their stamp shows that none
+ * moved; otherwise the state is rebuilt from the events since boot.
  */
-class ForegroundTracker(startTime: Long) {
+class ForegroundTracker {
+
+    data class Event(
+        val time: Long,
+        val type: Int,
+        val packageName: String,
+        val className: String,
+    )
 
     private class Instances(var resumed: Int = 0, var paused: Int = 0) {
         /** Paused and not stopped since: no longer resumed, but still in view. */
@@ -28,31 +40,31 @@ class ForegroundTracker(startTime: Long) {
 
     private val activities = HashMap<String, Instances>()
 
-    /** The timestamp to query events from; events at this instant may already be applied. */
-    var cursor: Long = startTime
-        private set
-    private var appliedAtCursor = 0
-    private var toSkip = 0
+    /** The applied events that share the newest stamp applied. */
+    private var newest: List<Event> = emptyList()
 
-    /** Starts a batch of events queried from [cursor], oldest first. */
-    fun beginBatch() {
-        toSkip = appliedAtCursor
-    }
+    /**
+     * Applies the events logged since the last call. [now] and [bootTime] are
+     * the wall clock's readings of this moment and of boot; [query] returns the
+     * events stamped in [begin, end), oldest first.
+     */
+    fun refresh(now: Long, bootTime: Long, query: (begin: Long, end: Long) -> List<Event>) {
+        fun eventsFrom(time: Long) =
+            // The store moves its stamps only for a change larger than the
+            // slack, so up to that far the clock can read behind them. It
+            // rejects a query that begins after the clock's reading.
+            query(minOf(time, now), now + STORE_CLOCK_SLACK_MS).filter { it.time >= time }
 
-    fun accept(timestamp: Long, type: Int, packageName: String, className: String) {
-        if (timestamp < cursor) return
-        if (timestamp == cursor) {
-            if (toSkip > 0) {
-                toSkip--
-                return
-            }
-            appliedAtCursor++
-        } else {
-            cursor = timestamp
-            appliedAtCursor = 1
-            toSkip = 0
+        var events = eventsFrom(newest.firstOrNull()?.time ?: bootTime)
+        if (events.take(newest.size) != newest) {
+            activities.clear()
+            newest = emptyList()
+            events = eventsFrom(bootTime)
         }
-        apply(type, "$packageName/$className")
+        for (event in events.drop(newest.size)) {
+            apply(event.type, "${event.packageName}/${event.className}")
+        }
+        events.lastOrNull()?.let { last -> newest = events.takeLastWhile { it.time == last.time } }
     }
 
     private fun apply(type: Int, activity: String) {
@@ -108,5 +120,8 @@ class ForegroundTracker(startTime: Long) {
         const val ACTIVITY_PAUSED = 2
         const val SCREEN_NON_INTERACTIVE = 16
         const val ACTIVITY_STOPPED = 23
+
+        /** UsageStatsService.TIME_CHANGE_THRESHOLD_MILLIS. */
+        const val STORE_CLOCK_SLACK_MS = 2_000L
     }
 }

@@ -32,6 +32,20 @@ final appsWithoutLauncherProvider = FutureProvider<List<InstalledApp>>((
   return apps;
 });
 
+/// The installed app named [packageName], or null when there is none or the
+/// lists are still loading.
+final appByPackageProvider =
+    Provider.autoDispose.family<InstalledApp?, String>((ref, packageName) {
+  bool matches(InstalledApp app) => app.packageName == packageName;
+  final launcher = ref.watch(installedAppsProvider).valueOrNull;
+  if (launcher == null) return null;
+  if (launcher.any(matches)) return launcher.firstWhere(matches);
+  final others = ref.watch(appsWithoutLauncherProvider).valueOrNull;
+  return others != null && others.any(matches)
+      ? others.firstWhere(matches)
+      : null;
+});
+
 /// The current search query in the app picker.
 final appSearchQueryProvider = StateProvider<String>((_) => '');
 

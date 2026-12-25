@@ -1,172 +1,163 @@
 <div align="center">
 
-# 🔒 OpenLock: free, open-source app lock for Android
+<img src="assets/icon/icon.png" alt="OpenLock icon" width="96">
 
-### Lock any app behind your PIN.
+# OpenLock
 
-Pick the apps that matter and OpenLock guards them with a PIN or fingerprint — with focus schedules, uninstall protection, and an intruder log, all offline.
+Keeps your private apps private. Lock any app with a PIN or fingerprint, keep its notifications private and choose when it locks.
 
-![License](https://img.shields.io/badge/License-MIT-D97706?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Android-D97706?style=flat-square&logo=android)
-![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-027DFD?style=flat-square&logo=flutter)
-![Privacy](https://img.shields.io/badge/Data-Offline%20%26%20Encrypted-FBBF24?style=flat-square)
-![Trackers](https://img.shields.io/badge/Trackers-0-FBBF24?style=flat-square)
-
-[![Get it on Offlyne](https://img.shields.io/badge/Get_it_on-Offlyne-007E9C?style=for-the-badge)](https://offlyne-store.vercel.app/openlock)
-[![Download APK](https://img.shields.io/github/v/release/MalicKAbdullah/openlock?label=Download%20APK&style=for-the-badge&color=007E9C)](https://github.com/MalicKAbdullah/openlock/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/MalicKAbdullah/openlock)](https://github.com/MalicKAbdullah/openlock/releases/latest)
+[![MIT licence](https://img.shields.io/github/license/MalicKAbdullah/openlock)](LICENSE)
+[OpenLock on the Offlyne store](https://offlyne-store.vercel.app/openlock)
 
 </div>
 
-> ### 🔒 Private by design
-> OpenLock runs **completely offline**. Your lock settings and any intruder photos are **encrypted on your device and never leave it** — no account, no cloud, no servers, no tracking.
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The OpenLock PIN keypad covering another app." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="The list of installed apps with switches showing which ones are locked." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="A schedule with its apps, weekdays and start and end times." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Lock screen</td>
+    <td align="center">Locked apps</td>
+    <td align="center">Focus schedule</td>
+  </tr>
+</table>
 
-Most app lockers ask for sign-ups, show ads, or phone home with the list of apps you hide. OpenLock doesn't have servers. Everything — which apps you lock, your schedules, your PIN verifier, intruder snapshots — stays on your phone, encrypted.
+OpenLock is a free, open-source app lock for Android. When someone borrows your phone, the apps you choose stay closed without your PIN or fingerprint. It has no ads and needs no account.
 
-## ✨ Features
+## Features
 
-**Lock what matters**
-- Pick any installed app from a searchable list with icons and lock it behind your **PIN or fingerprint**
-- **Lock newly installed apps automatically**
-- Choose exactly when apps relock: **the moment you leave**, after **1 / 5 / 15 / 30 min**, or **when the screen turns off**
+- **PIN or fingerprint**: lock any installed app, picked from a searchable list.
+- **New apps**: lock newly installed apps automatically.
+- **Relock timing**: lock again when you leave, after 1, 5, 15 or 30 minutes, or when the screen turns off.
+- **Schedules**: lock chosen apps during set hours and weekdays, including overnight.
+- **Hidden notification text**: replace a locked app's notifications with its name and a count.
+- **Uninstall protection**: Android refuses to uninstall OpenLock while the protection is on. An optional accessibility service also locks the system screens that can switch it off.
+- **Intruder log**: take a front camera photo after repeated wrong attempts.
+- **Lock screen options**: shuffle the digits, or show a fake crash dialog instead of the lock.
+- **Recovery key**: set a new PIN if you forget it, using a key you created earlier.
+- **Encrypted backup**: save your settings to a passphrase-protected file in OpenLock's private storage, and restore from it. Uninstalling deletes the file.
 
-**Focus Schedules** ⭐
-- Lock a chosen set of apps during **time windows** — e.g. social apps 9-5 on weekdays, games during study time
-- Weekday sets, overnight windows, and all-day rules — enforced automatically by the background guard
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="The notification shade showing an app name and a message count with no message text." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="The intruder log listing failed unlock attempts with time and app." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="The relock settings with the choices for when an app locks again." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Hidden notifications</td>
+    <td align="center">Intruder log</td>
+    <td align="center">Relock options</td>
+  </tr>
+</table>
 
-**Uninstall protection** 🛡️
-- Turn on **Prevent uninstall** so OpenLock can't be removed on a whim — Android blocks the uninstall until you turn protection back off **with your PIN or fingerprint**
-- See [How uninstall protection works](#-uninstall-protection) below — including its honest limits
+## Install
 
-**Stay in control**
-- **Intruder log** — after too many wrong attempts, OpenLock silently snaps a front-camera photo and logs the time and app
-- **Anti-shoulder-surfing** — optional randomized keypad and a masked PIN
-- Escalating **cooldown** after repeated wrong guesses
-- Optional **decoy cover** — show a fake "app has stopped" dialog; a long-press reveals the real unlock
+1. On your phone, open the [latest release](https://github.com/MalicKAbdullah/openlock/releases/latest).
+2. Under Assets, download the file ending in `arm64-v8a.apk`. It fits most phones made since 2017. If Android says the app is not compatible, download the one ending in `universal.apk`.
+3. Open the downloaded file. Android says your browser is not allowed to install unknown apps. Tap Settings, allow it, go back and tap Install.
+4. Google Play Protect may warn about an app it has not seen or ask to scan it. The source for this app is in this repository if you want to check it first.
+5. Open OpenLock, create a PIN, grant usage access and display over other apps on the checklist, then tap Turn on protection.
+6. If Android says "Restricted setting", open Settings, Apps, OpenLock, tap the three-dot menu, choose "Allow restricted settings", then try the switch again. Android does this to apps installed from a file.
+7. OpenLock tells you when a new version is out. Tap Update now on the card to download it, then confirm the install. You can switch the check off in Settings.
 
-**Yours to keep**
-- **Encrypted backup & restore** (`.olbackup`) protected by a passphrase of your choosing
-- Change your PIN, toggle fingerprint unlock, and manage everything from Settings
+## Privacy and permissions
 
-## 🧠 How it works
+Your locked apps, schedules and settings stay on the phone, encrypted with AES-256-GCM. The part the lock screen reads is in Android's EncryptedSharedPreferences. Your PIN is stored only as a salted PBKDF2 hash. Intruder photos are in the app's private storage, where other apps cannot read them. OpenLock opts out of Android's cloud backup and device-to-device transfer, so its data is not copied off the phone.
 
-OpenLock uses the standard, Play-acceptable technique for cross-app locking — **Usage Access + an overlay**. Locking never needs an accessibility service; the optional one below only strengthens it:
+Network requests:
 
-1. A lightweight **foreground service** watches which apps are on screen using Android's `UsageStatsManager` (polling recent usage events). Every app the user can interact with counts: the full-screen app, each split-screen pane and each pop-up or freeform window.
-2. While a **locked** app is on screen and isn't in an unlocked session (per your relock policy and schedules), OpenLock keeps a native **lock screen** over the whole display: an overlay window, which sits above every app window however the system arranges them, with a lock activity beneath it for the screens on which Android hides app overlays.
-3. The lock screen verifies your PIN against a stored **verifier hash** (never the raw PIN) entirely on-device, or accepts your **fingerprint** (the prompt auto-appears each time the lock screen shows, with the PIN pad always there as a fallback), then lets you through, leaving a split-screen pair or pop-up window as it was.
-4. A **boot receiver** restarts the guard after a reboot.
+- The build from GitHub Releases asks `api.github.com` for the latest version once each time the app starts. You can switch this off, or check by hand.
+- It downloads an update only when you tap to update.
+- The `store` file has the updater switched off and makes no requests.
 
-The main app (app picker, schedules, settings, onboarding) is Flutter with the shared Secure Suite design system; the on-top lock screen is native Kotlin for reliability.
+A check sends nothing about you or your apps. GitHub sees your IP address, and which file you download.
 
-The lock covers a locked app wherever it is shown live. Two things are outside its reach:
+There are no accounts, ads, analytics or crash reporting.
 
-- **Recents previews.** The preview card of a locked app in the Recents screen is a snapshot Android takes of the app itself; another app cannot blank it. Opening the card brings up the lock.
-- **Overlay-hiding screens next to a locked app, without the accessibility service.** While a screen that hides app overlays (Settings, a permission dialog) is visible, only the lock activity is up. It covers a full-screen app and a split-screen pair, but a system that draws a pop-up window above every activity can show a locked app over it. With the optional **OpenLock uninstall guard** accessibility service on, the lock overlay is an accessibility overlay, which those screens cannot hide, and the gap is closed.
+| Permission | Why | Optional |
+| --- | --- | --- |
+| Usage access | See which app is on screen | No |
+| Display over other apps | Draw the lock screen on top of a locked app | No |
+| Query all packages | List the apps you can lock | No |
+| Foreground service | Keep the lock running | No |
+| Notifications | Show that protection is on, and intruder alerts | Yes |
+| Run at boot | Restart the lock after a reboot | No |
+| Internet | Check for and download updates | The check can be switched off |
+| Install packages | Hand a downloaded update to Android's installer | Used only when you update |
+| Biometrics | Unlock with a fingerprint | Yes |
+| Accessibility service | Guard the OpenLock uninstall screens and keep the lock above system screens | Yes |
+| Notification access | Hide the notification text of locked apps | Yes |
+| Device administrator | Block uninstall. It cannot wipe or lock the phone | Yes |
+| Camera | Intruder photos | Yes |
+| Ignore battery optimisation | Stop the phone from closing the lock | Yes |
 
-> **Note:** Cross-app locking is **Android-only by platform design** — iOS does not allow one app to lock another. Real lock behavior requires granting the permissions below on a **physical device**; it cannot be exercised in an emulator or automated test.
+## Limits
 
-## 🛡️ Uninstall protection
+- The preview of a locked app in the Recents screen stays visible. Another app cannot blank it.
+- Without the accessibility service, a pop-up window can show a locked app over screens that hide overlays, such as Settings.
+- Uninstall protection does not stop ADB, Safe Mode or a factory reset.
+- The uninstall screen guard may not recognise the Settings screens of every phone maker.
+- Android only. iOS does not let one app lock another.
 
-An app lock is only as good as its resistance to being switched off. OpenLock offers an optional **Prevent uninstall** toggle (Settings → Security) built on Android's **device administrator** API:
+## Questions
 
-- **Enabling it** launches the system "activate device admin" dialog. Once OpenLock is an active device admin, **Android refuses to uninstall it** — the OS itself shows "This app is a device administrator and must be deactivated before you can uninstall."
-- **Turning it back off is auth-gated.** OpenLock will **only** deactivate device admin after a successful **PIN or fingerprint** check *inside the app*. There is no silent deactivation path in the UI — flip the toggle off, prove it's you, and only then is admin removed.
-- **Best-effort screen guard.** While protection is on, OpenLock also throws up the lock screen (PIN/biometric) over the OS screens about **OpenLock itself** that could be used to disable it — its **device-admin deactivation** screen, its **App info** page (however you reach it, including Settings search), and its **package-installer** uninstall dialog. Other apps' App info pages and uninstall dialogs are never guarded. The guard needs the optional **OpenLock uninstall guard** accessibility service (Settings → Security → Uninstall screen guard), which reads only Settings and package-installer windows to see which app they are about. While it is on, the same service also hosts the lock overlay window, keeping it above screens that hide app overlays; when the lock shows is still decided by Usage Access alone.
+### Is OpenLock free?
 
-### Honest limits
+Yes. It is free, open source under the MIT licence, and has no ads or paid tier.
 
-The screen guard is **best-effort and Android-version / OEM dependent** — please don't treat it as unbreakable:
+### Does OpenLock work without internet?
 
-- It recognises OpenLock's screens by their content: the App info header and device-admin screen naming OpenLock (Settings view ids used by AOSP and Samsung One UI), and the uninstall dialog mentioning OpenLock's label or package name. OEM skins with a different App info layout may not be recognised, and the overlay can lose a race with a fast tap (the monitor polls every 300 ms).
-- Without the accessibility service enabled there is no screen guard; device admin still makes Android refuse the uninstall itself.
-- Device admin blocks the normal uninstall flow, but a determined user with **ADB, Safe Mode, or a factory reset** can still remove any non-system app. This is a deterrent against casual/opportunistic removal — the documented technique app lockers use — not a guarantee against a technical adversary with physical access.
-- The device-admin dialog and the guard require the permissions listed below; on devices where they're unavailable the toggle simply won't take effect.
+Yes. Locking happens on the phone. The GitHub build only goes online to check for and download updates, and you can switch the check off.
 
-You can always remove protection yourself: toggle **Prevent uninstall** off (authenticating with your PIN), which deactivates device admin and restores normal uninstall.
+### Why does it need usage access and display over other apps?
 
-## 🔒 Privacy & Security
+Usage access tells OpenLock which app is on screen. Display over other apps lets it draw the lock screen on top of a locked app.
 
-- **Offline-only.** No network code, nothing to leak.
-- **Your PIN is never stored.** OpenLock keeps only a salted **PBKDF2-HMAC-SHA256** verifier hash. The same algorithm runs in Dart and in native Kotlin so the lock screen can check your PIN offline, byte-for-byte identically.
-- **Encrypted at rest.** Your full config (locked apps, schedules, settings) is encrypted with **AES-256-GCM** under a random key held in Android's hardware-backed Keystore (`flutter_secure_storage`). The subset the native guard needs lives in **EncryptedSharedPreferences**.
-- **Intruder photos stay on the device**, in app-private storage, and can be deleted any time.
-- **Encrypted backups.** `.olbackup` files are encrypted with a separate passphrase (Argon2id-derived key) — a backup file alone is useless to anyone else.
-- **Device admin is used narrowly.** OpenLock declares only a minimal policy (to satisfy the schema) purely to block its own uninstall; it never locks, wipes, or manages your device, and deactivation is auth-gated.
-- **No accounts, no telemetry, no ads.**
+### Can someone uninstall OpenLock to get past it?
 
-## 🔑 Permissions — and why
+With Prevent uninstall on, Android refuses the uninstall while OpenLock is a device administrator. OpenLock switches that off only after your PIN or fingerprint. Android's own settings can also switch it off; the optional accessibility service puts the lock over those screens. Someone with ADB, Safe Mode or a factory reset can still remove it.
 
-OpenLock asks only for what cross-app locking genuinely needs, and explains each in-app on a guided checklist:
+### What if I forget my PIN?
 
-| Permission | Why it's needed |
-| --- | --- |
-| **Usage access** (`PACKAGE_USAGE_STATS`) | To detect which app is in the foreground so a locked app can be caught. This is the standard, non-accessibility way to do app-lock. |
-| **Display over other apps** (`SYSTEM_ALERT_WINDOW`) | To show the lock screen on top of a locked app, and to launch it reliably from the background on modern Android. |
-| **Foreground service** (`FOREGROUND_SERVICE` / `_SPECIAL_USE`) | To keep the guard running with an ongoing notification. |
-| **Notifications** (`POST_NOTIFICATIONS`) | To show the ongoing "protection active" notice (Android 13+). |
-| **Accessibility** (`BIND_ACCESSIBILITY_SERVICE`) | Optional — for the **Prevent uninstall** screen guard, and to keep the lock overlay above screens that hide app overlays. Reads Settings and package-installer windows to tell whether they are about OpenLock; nothing is stored or leaves the device. |
-| **Device administrator** (`BIND_DEVICE_ADMIN`) | Optional — only if you enable **Prevent uninstall**. Being an active device admin is what makes Android block the app's uninstall until you turn protection off with your PIN. |
-| **Ignore battery optimization** | Optional, but keeps the guard alive in the background on aggressive OEM ROMs. |
-| **Camera** | Optional — only used for silent intruder snapshots if you enable that feature. |
-| **Run at boot** (`RECEIVE_BOOT_COMPLETED`) | To restart protection after the phone restarts. |
-| **Query all packages** (`QUERY_ALL_PACKAGES`) | To list the launchable apps you can choose to lock. OpenLock reads labels/icons/package names **locally only**; nothing about your installed apps ever leaves the device. |
+Create a recovery key in Settings while you still know the PIN. The key lets you set a new PIN.
 
-## 🚀 Getting Started
+### How is it different from Android's private space?
 
-**Prerequisites:** [Flutter SDK](https://docs.flutter.dev/get-started/install) (matching this repo's channel) and Android Studio.
+Private space needs Android 15 and moves apps into a separate area, where they are stopped and send no notifications while it is locked. OpenLock leaves apps where they are and puts a lock on top, from Android 7.
+
+### Is there an iPhone version?
+
+No. iOS does not let one app lock another.
+
+## Build from source
+
+You need Flutter 3.41.3 and the Android SDK.
 
 ```sh
-# 1. Clone
 git clone https://github.com/MalicKAbdullah/openlock.git
 cd openlock
-
-# 2. Install dependencies
 flutter pub get
-
-# 3. Run on a connected Android device (recommended over an emulator)
-flutter run
-```
-
-> Locally, the shared `core_*` packages are wired as **path dependencies** to `../../packages`. At publish time they point at the [secure-suite-core](https://github.com/MalicKAbdullah/secure-suite-core) git repository, like the other suite apps.
-
-**Build a debug/release APK:**
-
-```sh
-flutter build apk --debug
+flutter test
 flutter build apk --release
 ```
 
-Run the checks the way CI does:
+Without `android/key.properties` the release build is signed with your debug key, so it cannot update an installed copy from GitHub.
 
-```sh
-flutter analyze
-flutter test
-```
+[How it works](docs/how-it-works.md) describes the design.
 
-**App icon:** a launcher icon can be dropped into `assets/icon/` and wired up with `flutter_launcher_icons` later; the current build ships the default adaptive icon.
+## More from Offlyne
 
-## 🏬 Store builds (F-Droid / IzzyOnDroid)
+- [Tessera](https://offlyne-store.vercel.app/tessera): Beautiful widgets for your home screen, from clocks and weather to battery and calendar, styled the way you like.
+- [Vaultly](https://offlyne-store.vercel.app/vaultly): One safe place for your passwords, passkeys, cards and two-factor codes, ready to fill in when you sign in.
+- [Aithra](https://offlyne-store.vercel.app/aithra): A private AI assistant that lives on your phone. Talk to it, ask about your photos and documents, and let it help with everyday tasks.
+- [Budgetly](https://offlyne-store.vercel.app/budgetly): A complete picture of your money: spending, budgets, accounts and what you share with friends, all in one place.
+- [Reflect](https://offlyne-store.vercel.app/reflect): A private journal for your thoughts, photos and moods over time.
+- [Ledgerly](https://offlyne-store.vercel.app/ledgerly): Helps freelancers send invoices, follow payments and see what they earn.
+- [DoseWise](https://offlyne-store.vercel.app/dosewise): Medication reminders for you and the people you care for.
 
-F-Droid and IzzyOnDroid deliver updates themselves, so their build is made with a
-compile-time flag:
+## Licence
 
-```sh
-flutter build apk --release --dart-define=OFFLYNE_STORE=fdroid
-```
-
-With `OFFLYNE_STORE=fdroid` OpenLock removes the **Check for updates** rows in Settings,
-the home **update banner**, and every automatic update request. Without the flag
-(the default, and what the GitHub Release APKs use) the in-app updater is on.
-Fastlane listing text and screenshots live in
-[`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US).
-
-## 🧱 Built With
-
-- **Flutter** & **Dart** — the app UI, config, schedules, and all the pure-Dart lock logic
-- **Kotlin** — the foreground monitor service, native lock activity, device-admin receiver, and boot receiver
-- **Riverpod** (state) · **go_router** (navigation) · **local_auth** / AndroidX **BiometricPrompt** (fingerprint) · **UsageStatsManager** + overlay (enforcement) · **DevicePolicyManager** (uninstall protection)
-- [**secure-suite-core**](https://github.com/MalicKAbdullah/secure-suite-core) — shared encryption, storage & design system
-
-## 📄 License
-
-[MIT](LICENSE) © 2026 Abdullah Malik — part of the [Secure Suite](https://github.com/MalicKAbdullah/secure-suite-core).
+[MIT](LICENSE), copyright 2026 Abdullah Malik.

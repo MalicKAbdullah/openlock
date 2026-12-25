@@ -451,7 +451,7 @@ class EnforcementPlugin(private val activity: Activity) :
 
     private fun stopService(result: MethodChannel.Result) {
         activity.stopService(Intent(activity, OpenLockMonitorService::class.java))
-        LockSession.clearAll()
+        LockSession.relock.forgetUnlocks()
         OpenLockMonitorService.state.whenRunning(false) { result.success(null) }
     }
 

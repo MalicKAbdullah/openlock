@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:core_update/core_update.dart';
@@ -10,6 +8,7 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/store_build.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
 import 'package:openlock/src/features/apps/providers/apps_providers.dart';
+import 'package:openlock/src/features/apps/widgets/app_icon.dart';
 import 'package:openlock/src/features/apps/widgets/home_star_card.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/models/relock_policy.dart';
@@ -364,7 +363,7 @@ class _AppTile extends ConsumerWidget {
       children: [
         AppListRow(
           onTap: onToggle,
-          leading: _AppIcon(app: app),
+          leading: AppIcon(app: app),
           title: app.label,
           subtitle: app.packageName,
           trailing: Switch(value: locked, onChanged: (_) => onToggle()),
@@ -378,7 +377,7 @@ class _AppTile extends ConsumerWidget {
         if (locked)
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md + _iconSize + AppSpacing.smd + 2,
+              AppSpacing.md + appIconSize + AppSpacing.smd + 2,
               0,
               AppSpacing.md,
               AppSpacing.sm,
@@ -422,7 +421,7 @@ class _AppTileSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const AppListRow(
-      leading: Skeleton(width: _iconSize, height: _iconSize, radius: 12),
+      leading: Skeleton(width: appIconSize, height: appIconSize, radius: 12),
       title: '',
       subtitle: '',
       trailing: Visibility(
@@ -431,72 +430,6 @@ class _AppTileSkeleton extends StatelessWidget {
         maintainAnimation: true,
         maintainState: true,
         child: Switch(value: false, onChanged: null),
-      ),
-    );
-  }
-}
-
-const double _iconSize = 40;
-
-/// A row's launcher icon, loaded from native's disk cache once the row is
-/// built. A same-size placeholder holds the space until it is decoded.
-class _AppIcon extends ConsumerWidget {
-  const _AppIcon({required this.app});
-
-  final InstalledApp app;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final loader = ref.watch(appIconLoaderProvider);
-    if (loader.isResolved(app)) return _icon(context, loader.resolvedPath(app));
-    return FutureBuilder<String?>(
-      future: loader.pathFor(app),
-      builder: (context, snapshot) => switch (snapshot) {
-        AsyncSnapshot(hasError: true) => _icon(context, null),
-        AsyncSnapshot(connectionState: ConnectionState.done) =>
-          _icon(context, snapshot.data),
-        _ => const _IconPlaceholder(),
-      },
-    );
-  }
-
-  Widget _icon(BuildContext context, String? path) {
-    if (path == null) {
-      return SizedBox.square(
-        dimension: _iconSize,
-        child:
-            Icon(Icons.android, color: SuiteColors.of(context).textSecondary),
-      );
-    }
-    // Decode straight to the drawn size; decoding runs off the UI thread.
-    final px = (_iconSize * MediaQuery.devicePixelRatioOf(context)).round();
-    return Image.file(
-      File(path),
-      width: _iconSize,
-      height: _iconSize,
-      cacheWidth: px,
-      cacheHeight: px,
-      gaplessPlayback: true,
-      frameBuilder: (context, child, frame, sync) =>
-          sync || frame != null ? child : const _IconPlaceholder(),
-      // The OS may clear the cache directory while the app is running.
-      errorBuilder: (context, _, __) => _icon(context, null),
-    );
-  }
-}
-
-class _IconPlaceholder extends StatelessWidget {
-  const _IconPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: _iconSize,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: SuiteColors.of(context).surfaceAlt,
-          borderRadius: BorderRadius.circular(12),
-        ),
       ),
     );
   }
