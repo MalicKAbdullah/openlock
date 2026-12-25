@@ -19,7 +19,6 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
-import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -51,6 +50,8 @@ class EnforcementPlugin(private val activity: Activity) :
     /** Serial, so config pushes and intruder-log edits apply in call order. */
     private val storeExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
+    private val onNewApps: () -> Unit = { channel?.invokeMethod("newAppsLocked", null) }
+
     /** App list and icon rendering; independent requests, so two workers. */
     private val appsExecutor: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -58,9 +59,11 @@ class EnforcementPlugin(private val activity: Activity) :
         channel = MethodChannel(messenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        NewApps.listeners += onNewApps
     }
 
     fun dispose() {
+        NewApps.listeners -= onNewApps
         channel?.setMethodCallHandler(null)
         channel = null
         storeExecutor.shutdown()
@@ -89,6 +92,32 @@ class EnforcementPlugin(private val activity: Activity) :
                 val config = call.argument<String>("config")
                 replyFrom(storeExecutor, result) {
                     if (config != null) store.saveConfig(config)
+                    // Turning the new-app lock on takes its first look now.
+                    NewApps.reconcile(activity)
+                    null
+                }
+            }
+            "storesReadable" -> {
+                val appSecretsRead = call.argument<Boolean>("appSecretsRead") == true
+                replyFrom(storeExecutor, result) {
+                    store.open() && (
+                        appSecretsRead ||
+                            EncryptedStores.open(activity, EncryptedStores.APP_SECRETS) != null
+                        )
+                }
+            }
+            "resetUnreadableStores" -> replyFrom(storeExecutor, result) {
+                EncryptedStores.resetUnreadable(activity)
+                null
+            }
+            "newlyLockedApps" -> replyFrom(storeExecutor, result) {
+                NewApps.reconcile(activity)
+                store.newLocks().toList()
+            }
+            "acknowledgeNewlyLocked" -> {
+                val packages = call.argument<List<String>>("packages").orEmpty()
+                replyFrom(storeExecutor, result) {
+                    store.removeNewLocks(packages.toSet())
                     null
                 }
             }
@@ -128,15 +157,9 @@ class EnforcementPlugin(private val activity: Activity) :
                 launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 result.success(null)
             }
-            "isServiceRunning" -> result.success(OpenLockMonitorService.isRunning)
-            "startService" -> {
-                startService()
-                result.success(null)
-            }
-            "stopService" -> {
-                stopService()
-                result.success(null)
-            }
+            "isServiceRunning" -> result.success(OpenLockMonitorService.state.isRunning)
+            "startService" -> startService(result)
+            "stopService" -> stopService(result)
             "isDeviceAdminActive" -> result.success(isDeviceAdminActive())
             "requestDeviceAdmin" -> {
                 requestDeviceAdmin()
@@ -174,7 +197,7 @@ class EnforcementPlugin(private val activity: Activity) :
         val pm = activity.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val resolveInfos = pm.queryIntentActivities(intent, 0)
-        val risks = lockoutRisks(pm)
+        val risks = LockoutRisks.of(activity)
         val seen = HashSet<String>()
         val apps = ArrayList<Map<String, Any?>>()
         for (info in resolveInfos) {
@@ -212,7 +235,7 @@ class EnforcementPlugin(private val activity: Activity) :
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val withIcon = pm.queryIntentActivities(launcherIntent, 0)
             .mapNotNullTo(HashSet()) { it.activityInfo?.packageName }
-        val risks = lockoutRisks(pm)
+        val risks = LockoutRisks.of(activity)
         val apps = ArrayList<Map<String, Any?>>()
         for (packageInfo in installedPackagesWithActivities(pm)) {
             val pkg = packageInfo.packageName
@@ -252,26 +275,6 @@ class EnforcementPlugin(private val activity: Activity) :
         "versionCode" to PackageInfoCompat.getLongVersionCode(packageInfo),
         "lockoutRisk" to risks[pkg],
     )
-
-    /**
-     * The packages whose lock could leave the user unable to use the phone,
-     * read from the platform: every installed home screen (the lock would
-     * cover it on each visit and send Back to it again), the default phone
-     * app (it shows incoming calls) and the Settings app (the way to undo
-     * OpenLock's own permissions). Keyed by package, valued by the kind.
-     */
-    private fun lockoutRisks(pm: PackageManager): Map<String, String> {
-        val risks = HashMap<String, String>()
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        for (info in pm.queryIntentActivities(home, 0)) {
-            info.activityInfo?.packageName?.let { risks[it] = RISK_HOME }
-        }
-        val telecom = activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-        telecom.defaultDialerPackage?.let { risks[it] = RISK_PHONE }
-        pm.resolveActivity(Intent(Settings.ACTION_SETTINGS), 0)?.activityInfo?.packageName
-            ?.let { risks[it] = RISK_SETTINGS }
-        return risks
-    }
 
     /**
      * Icon PNG paths for [apps] (`packageName`, `versionCode`), rendering any
@@ -344,7 +347,7 @@ class EnforcementPlugin(private val activity: Activity) :
         "notificationAccess" to hasNotificationAccess(),
         "screenGuardAccess" to hasScreenGuardAccess(),
         "batteryExempt" to isBatteryExempt(),
-        "serviceRunning" to OpenLockMonitorService.isRunning,
+        "serviceRunning" to OpenLockMonitorService.state.isRunning,
     )
 
     /** Whether OpenLock holds notification-listener access (required to hide
@@ -430,22 +433,26 @@ class EnforcementPlugin(private val activity: Activity) :
 
     // --- Service control ----------------------------------------------------
 
-    private fun startService() {
+    /** Replies once the service runs, so the state read next is true. */
+    private fun startService(result: MethodChannel.Result) {
         val intent = Intent(activity, OpenLockMonitorService::class.java)
-        runCatching {
+        try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activity.startForegroundService(intent)
             } else {
                 activity.startService(intent)
             }
+        } catch (e: Exception) {
+            result.error("native_error", e.message, null)
+            return
         }
+        OpenLockMonitorService.state.whenRunning(true) { result.success(null) }
     }
 
-    private fun stopService() {
-        runCatching {
-            activity.stopService(Intent(activity, OpenLockMonitorService::class.java))
-        }
+    private fun stopService(result: MethodChannel.Result) {
+        activity.stopService(Intent(activity, OpenLockMonitorService::class.java))
         LockSession.clearAll()
+        OpenLockMonitorService.state.whenRunning(false) { result.success(null) }
     }
 
     // --- Device admin (uninstall protection) --------------------------------
@@ -495,10 +502,5 @@ class EnforcementPlugin(private val activity: Activity) :
         private const val ICON_SIZE_PX = 144
         private const val REQ_NOTIFICATIONS = 9021
         private const val REQ_DEVICE_ADMIN = 9022
-
-        /** The `lockoutRisk` values sent to Dart; see LockoutRisk there. */
-        private const val RISK_HOME = "home"
-        private const val RISK_PHONE = "phone"
-        private const val RISK_SETTINGS = "settings"
     }
 }

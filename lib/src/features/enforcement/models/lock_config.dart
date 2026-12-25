@@ -142,6 +142,7 @@ final class LockConfig {
   }) =>
       {
         'lockedPackages': lockedPackages.toList()..sort(),
+        'lockNewApps': lockNewApps,
         'relockMode': relock.mode.storageValue,
         'relockTimeoutMinutes': relock.timeout.inMinutes,
         'randomizeKeypad': randomizeKeypad,

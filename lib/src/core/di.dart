@@ -1,4 +1,5 @@
 import 'package:core_crypto/core_crypto.dart';
+import 'package:core_star/core_star.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:core_theme/core_theme.dart';
 import 'package:core_update/core_update.dart';
@@ -49,7 +50,7 @@ final configFileStoreProvider = Provider<IConfigFileStore>(
 );
 
 final enforcementBridgeProvider = Provider<IEnforcementBridge>(
-  (_) => const MethodChannelEnforcementBridge(),
+  (_) => MethodChannelEnforcementBridge(),
 );
 
 final biometricAuthProvider = Provider<IBiometricAuth>(
@@ -95,7 +96,7 @@ final backupCodecProvider = Provider<BackupCodec>(
 const String updateAutoCheckKey = 'openlock_update_autocheck';
 
 final updateServiceProvider = Provider<IUpdateService>(
-  (_) => GithubUpdateService(owner: 'MalicKAbdullah', repo: 'openlock'),
+  (_) => GithubUpdateService(owner: AppInfo.owner, repo: AppInfo.repo),
 );
 
 /// Auto-check preference (persisted; on by default). Toggle in Settings.
@@ -119,3 +120,16 @@ final updateCheckProvider = FutureProvider<UpdateInfo?>((ref) async {
 
 /// Session-only dismissal of the update banner.
 final updateDismissedProvider = StateProvider<bool>((_) => false);
+
+/// The quiet request for a GitHub star (core_star).
+final starPromptProvider = Provider<StarPrompt>((ref) {
+  final prompt = StarPrompt(
+    const StarProject(
+      appName: AppInfo.name,
+      owner: AppInfo.owner,
+      repo: AppInfo.repo,
+    ),
+  );
+  ref.onDispose(prompt.dispose);
+  return prompt;
+});

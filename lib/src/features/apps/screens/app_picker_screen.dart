@@ -10,6 +10,7 @@ import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/store_build.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
 import 'package:openlock/src/features/apps/providers/apps_providers.dart';
+import 'package:openlock/src/features/apps/widgets/home_star_card.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/models/relock_policy.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
@@ -160,6 +161,7 @@ class AppPickerScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (!kStoreBuild) const _UpdateBannerCard(),
+            const HomeStarCard(),
             _ProtectionHero(
               config: config,
               lockedCount: lockedCount,

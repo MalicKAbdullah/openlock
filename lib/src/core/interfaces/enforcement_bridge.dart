@@ -138,6 +138,23 @@ final class IntruderRecord {
 /// the whole Flutter app is testable with an in-memory fake — no platform
 /// channels in tests.
 abstract interface class IEnforcementBridge {
+  /// Fires when the platform has locked newly installed apps.
+  Stream<void> get newAppLocks;
+
+  /// Looks for new installs, then returns those locked by the platform and not
+  /// yet acknowledged.
+  Future<List<String>> newlyLockedApps();
+
+  /// [packages] are now part of the pushed config.
+  Future<void> acknowledgeNewlyLocked(List<String> packages);
+
+  /// Whether both encrypted stores open. [appSecretsRead] says the app's own
+  /// one already has, so only the enforcement store needs checking.
+  Future<bool> storesReadable({required bool appSecretsRead});
+
+  /// Deletes the stores that cannot be opened.
+  Future<void> resetUnreadableStores();
+
   /// Writes the enforcement subset of the config into the native
   /// EncryptedSharedPreferences the monitor service reads.
   Future<void> pushConfig(Map<String, dynamic> config);
@@ -173,7 +190,11 @@ abstract interface class IEnforcementBridge {
   Future<void> requestScreenGuardAccess();
 
   Future<bool> isServiceRunning();
+
+  /// Completes once the monitor is running.
   Future<void> startService();
+
+  /// Completes once the monitor has stopped.
   Future<void> stopService();
 
   /// Whether OpenLock is currently an active device administrator. While it is,

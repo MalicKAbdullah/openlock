@@ -1,1 +1,1 @@
-OpenLock
+OpenLock: app lock

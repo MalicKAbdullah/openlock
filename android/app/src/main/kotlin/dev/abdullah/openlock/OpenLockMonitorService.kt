@@ -56,6 +56,7 @@ class OpenLockMonitorService : Service() {
                     syncOverlay(now)
                 }
                 Intent.ACTION_SCREEN_ON -> {
+                    reopenStore()
                     handler.removeCallbacks(poller)
                     handler.post(poller)
                 }
@@ -63,9 +64,30 @@ class OpenLockMonitorService : Service() {
         }
     }
 
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // An update removes and adds the same app; neither is an install.
+            if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                NewApps.reconcileInBackground(context)
+            }
+        }
+    }
+
+    /** A store that could not be read may be readable again. */
+    private fun reopenStore() {
+        if (!store.isReadable && store.open()) NewApps.reconcileInBackground(this)
+    }
+
+    /** Whether the notification on screen says the store can be read. */
+    private var notifiedReadable = true
+
     private val poller = object : Runnable {
         override fun run() {
             try {
+                // The app reopens or rebuilds the store too.
+                if (store.isReadable != notifiedReadable) {
+                    startForeground(NOTIFICATION_ID, buildNotification())
+                }
                 tick()
             } catch (_: Exception) {
                 // Never let a transient failure kill the loop.
@@ -84,6 +106,14 @@ class OpenLockMonitorService : Service() {
         overlay = LockOverlay(this)
         LockSession.unlockListeners += onUnlocked
         registerReceiver(
+            packageReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addDataScheme("package")
+            },
+        )
+        registerReceiver(
             screenReceiver,
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -93,8 +123,10 @@ class OpenLockMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        store.open()
         startForeground(NOTIFICATION_ID, buildNotification())
-        isRunning = true
+        NewApps.reconcileInBackground(this)
+        state.set(true)
         handler.removeCallbacks(poller)
         if ((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) {
             handler.post(poller)
@@ -103,9 +135,10 @@ class OpenLockMonitorService : Service() {
     }
 
     override fun onDestroy() {
-        isRunning = false
+        state.set(false)
         handler.removeCallbacks(poller)
         unregisterReceiver(screenReceiver)
+        unregisterReceiver(packageReceiver)
         LockSession.unlockListeners -= onUnlocked
         overlay.destroy()
         super.onDestroy()
@@ -232,6 +265,7 @@ class OpenLockMonitorService : Service() {
             )
         }
 
+        notifiedReadable = store.isReadable
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -239,8 +273,14 @@ class OpenLockMonitorService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("OpenLock is protecting your apps")
-            .setContentText("Locked apps stay behind your PIN.")
+            .setContentTitle(
+                if (store.isReadable) "OpenLock is protecting your apps"
+                else "Your apps are not locked",
+            )
+            .setContentText(
+                if (store.isReadable) "Locked apps stay behind your PIN."
+                else "OpenLock can't read its lock settings. Open it to fix this.",
+            )
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
             .setContentIntent(pending)
@@ -248,9 +288,7 @@ class OpenLockMonitorService : Service() {
     }
 
     companion object {
-        @Volatile
-        var isRunning: Boolean = false
-            private set
+        val state = ServiceState()
 
         private const val CHANNEL_ID = "openlock_monitor"
         private const val NOTIFICATION_ID = 4711

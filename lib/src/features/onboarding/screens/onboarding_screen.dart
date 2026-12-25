@@ -37,8 +37,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _OnboardingPage(
       Icons.phonelink_lock_rounded,
       'Private by design',
-      'Everything stays on this device, encrypted. No account, no cloud, '
-          'no tracking.',
+      'Your locked apps, PIN and photos stay on this device. No account, no '
+          'cloud, no tracking.',
     ),
   ];
 

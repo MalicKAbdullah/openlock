@@ -105,8 +105,7 @@ void main() {
     expect(map['pinSalt'], 'SALT');
     expect(map['pinIterations'], 120000);
     expect((map['schedules'] as List).length, 1);
-    // The native map must not leak the source-of-truth-only lockNewApps flag.
-    expect(map.containsKey('lockNewApps'), isFalse);
+    expect(map['lockNewApps'], sample().lockNewApps);
   });
 
   test('toNativeMap defaults biometricEnabled to false', () {

@@ -33,6 +33,8 @@ jobs:
         run: flutter test --dart-define=OFFLYNE_STORE=fdroid test/store_build_test.dart
       - name: Build debug APK
         run: flutter build apk --debug
+      - name: Verify APK permissions
+        run: .github/scripts/verify-apk-permissions.sh build/app/outputs/flutter-apk/app-debug.apk
       - name: Kotlin unit tests
         working-directory: android
         # Runs after the APK build so local.properties (flutter.sdk) exists.

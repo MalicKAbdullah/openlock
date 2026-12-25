@@ -1,4 +1,5 @@
 import 'package:core_lock/core_lock.dart' show RecoveryKeyView;
+import 'package:core_star/core_star.dart';
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:core_update/core_update.dart';
@@ -417,7 +418,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                 ),
               ],
             ),
-            const SectionLead('Updates'),
+            const SectionLead(kStoreBuild ? 'About' : 'Updates and about'),
             RowGroup(
               children: [
                 if (!kStoreBuild) const UpdateTiles(),
@@ -426,6 +427,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                   title: 'About',
                   onTap: () => context.push(AppRoutes.about),
                 ),
+                StarTile(prompt: ref.watch(starPromptProvider)),
               ],
             ),
           ],
@@ -436,7 +438,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 }
 
 /// "Check for updates on open" toggle + a manual "Check now", backed by
-/// core_update. On by default; the only network call the app makes.
+/// core_update. On by default; checking and downloading an update is the app's
+/// only network use.
 class UpdateTiles extends ConsumerStatefulWidget {
   const UpdateTiles({super.key});
 

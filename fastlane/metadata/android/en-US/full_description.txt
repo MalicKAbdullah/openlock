@@ -1,4 +1,8 @@
-Most app lockers ask for sign-ups, show ads, or phone home with the list of apps you hide. OpenLock has no servers. Which apps you lock, your schedules, your PIN verifier and any intruder photos stay on your phone, encrypted. No account, no cloud, no tracking, no ads.
+OpenLock is a free, open-source app lock for Android. It puts a PIN or fingerprint in front of the apps you choose. Your settings and intruder photos stay on your phone. There are no ads and no account.
+
+
+NETWORK
+The build from GitHub Releases uses the network only to check GitHub for a new version and to download it. The store build has the updater turned off and makes no network requests. Both declare the internet permission.
 
 LOCK WHAT MATTERS
 - Pick any installed app from a searchable list and lock it behind your PIN or fingerprint.
@@ -10,7 +14,7 @@ FOCUS SCHEDULES
 - Weekday sets, overnight windows and all-day rules, enforced automatically.
 
 UNINSTALL PROTECTION
-- Turn on Prevent uninstall so OpenLock cannot be removed on a whim. Android refuses the uninstall until you switch protection off with your PIN or fingerprint.
+- Turn on Prevent uninstall so OpenLock cannot be removed on a whim. Android refuses the uninstall while the protection is on, and OpenLock switches it off only after your PIN or fingerprint.
 - It is a deterrent, not a guarantee: someone with ADB, Safe Mode or a factory reset can still remove the app.
 
 STAY IN CONTROL

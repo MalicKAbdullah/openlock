@@ -1,7 +1,7 @@
 name: openlock
-description: OpenLock — an offline, open-source app lock that guards your apps behind a PIN, pattern, or fingerprint, with device-admin uninstall protection.
+description: OpenLock — an open-source app lock that guards your apps behind a PIN or fingerprint, with device-admin uninstall protection.
 publish_to: none
-version: 1.15.0+17
+version: 1.16.0+18
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -38,32 +38,37 @@ dependencies:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_crypto
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
   core_storage:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_storage
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
   core_lock:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_lock
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
   core_theme:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_theme
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
   core_ui:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_ui
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
   core_update:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_update
-      ref: 39887e542dd6fc7c14b0535db5db44ba11af4c28
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+  core_star:
+    git:
+      url: https://github.com/MalicKAbdullah/secure-suite-core.git
+      path: core_star
+      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
 
 dev_dependencies:
   flutter_test:

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/features/backup/services/backup_codec.dart';
-import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -43,8 +42,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       return;
     }
     setState(() => _busy = true);
-    final config =
-        ref.read(configControllerProvider).valueOrNull ?? LockConfig.empty;
+    final config = ref.read(configControllerProvider).requireValue;
     final raw = await ref
         .read(backupCodecProvider)
         .export(config: config, passphrase: passphrase);
@@ -95,6 +93,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
+    // Unreadable settings cannot be exported; an export would also overwrite
+    // the backup they can be restored from.
+    final canExport = !ref.watch(configControllerProvider).hasError;
     return Scaffold(
       appBar: AppBar(title: const Text('Backup & restore')),
       body: SafeArea(
@@ -117,12 +118,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 obscureText: true,
               ),
               const SizedBox(height: AppSpacing.mdl),
-              VaultButton(
-                label: 'Export encrypted backup',
-                isLoading: _busy,
-                onPressed: _export,
-              ),
-              const SizedBox(height: AppSpacing.sm),
+              if (canExport) ...[
+                VaultButton(
+                  label: 'Export encrypted backup',
+                  isLoading: _busy,
+                  onPressed: _export,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
               VaultButton(
                 label: 'Restore from backup',
                 variant: VaultButtonVariant.secondary,

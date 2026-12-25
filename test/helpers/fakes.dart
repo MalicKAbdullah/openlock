@@ -88,6 +88,10 @@ final class FakeBiometricAuth implements IBiometricAuth {
 
   @override
   Future<bool> authenticate({required String reason}) async => willSucceed;
+
+  @override
+  Future<bool> confirmDeviceOwner({required String reason}) async =>
+      willSucceed;
 }
 
 /// In-memory enforcement bridge capturing pushed configs.
@@ -121,6 +125,44 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
   bool deviceAdminActive = false;
   bool deviceAdminRequested = false;
   bool deviceAdminDeactivated = false;
+
+  final StreamController<void> _newAppLocks = StreamController.broadcast();
+
+  /// What the platform has locked on install and not had acknowledged.
+  final Set<String> pendingNewLocks = {};
+
+  /// The platform locking [package] as it is installed.
+  void lockNewApp(String package) {
+    pendingNewLocks.add(package);
+    _newAppLocks.add(null);
+  }
+
+  @override
+  Stream<void> get newAppLocks => _newAppLocks.stream;
+
+  @override
+  Future<List<String>> newlyLockedApps() async => pendingNewLocks.toList();
+
+  @override
+  Future<void> acknowledgeNewlyLocked(List<String> packages) async =>
+      pendingNewLocks.removeAll(packages);
+
+  /// Whether the encrypted stores open.
+  bool storesOpen = true;
+  final List<bool> storeChecks = [];
+  int storeResets = 0;
+
+  @override
+  Future<bool> storesReadable({required bool appSecretsRead}) async {
+    storeChecks.add(appSecretsRead);
+    return storesOpen;
+  }
+
+  @override
+  Future<void> resetUnreadableStores() async {
+    storeResets++;
+    storesOpen = true;
+  }
 
   @override
   Future<void> pushConfig(Map<String, dynamic> config) async =>
@@ -171,8 +213,15 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
   @override
   Future<bool> isServiceRunning() async => serviceRunning;
 
+  /// When set, [startService] waits for it, like a service still starting.
+  Completer<void>? holdStart;
+
   @override
-  Future<void> startService() async => serviceRunning = true;
+  Future<void> startService() async {
+    await holdStart?.future;
+    serviceRunning = true;
+    permissions = permissions.copyWith(serviceRunning: true);
+  }
 
   @override
   Future<void> stopService() async => serviceRunning = false;

@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:local_auth/error_codes.dart' as auth_error;
 import 'package:local_auth/local_auth.dart';
 
 /// Abstraction over the platform biometric prompt so unlock logic is
@@ -8,6 +10,10 @@ abstract interface class IBiometricAuth {
 
   /// Shows the biometric prompt. Returns true when the user authenticated.
   Future<bool> authenticate({required String reason});
+
+  /// Asks for the phone's screen lock or a biometric. True when the user
+  /// passed, or when the phone has no screen lock to ask for.
+  Future<bool> confirmDeviceOwner({required String reason});
 }
 
 /// Production implementation backed by the local_auth plugin.
@@ -43,6 +49,16 @@ final class LocalAuthBiometric implements IBiometricAuth {
       );
     } catch (_) {
       return false;
+    }
+  }
+
+  @override
+  Future<bool> confirmDeviceOwner({required String reason}) async {
+    try {
+      return await _auth.authenticate(localizedReason: reason);
+    } on PlatformException catch (e) {
+      return e.code == auth_error.passcodeNotSet ||
+          e.code == auth_error.notAvailable;
     }
   }
 }

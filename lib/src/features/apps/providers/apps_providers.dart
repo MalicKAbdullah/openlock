@@ -7,9 +7,13 @@ import 'package:openlock/src/features/apps/services/app_list_filter.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 
-/// The apps with a launcher icon, loaded once from native.
+/// The apps with a launcher icon, loaded from native, and again when a newly
+/// installed one is locked.
 final installedAppsProvider = FutureProvider<List<InstalledApp>>((ref) async {
-  final apps = await ref.watch(enforcementBridgeProvider).getInstalledApps();
+  final bridge = ref.watch(enforcementBridgeProvider);
+  final newApps = bridge.newAppLocks.listen((_) => ref.invalidateSelf());
+  ref.onDispose(newApps.cancel);
+  final apps = await bridge.getInstalledApps();
   PerfLog.mark('installed apps (${apps.length}) loaded');
   return apps;
 });

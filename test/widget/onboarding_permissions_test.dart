@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_theme/core_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -64,6 +66,39 @@ void main() {
         overrides: [enforcementBridgeProvider.overrideWithValue(bridge)],
       ),
     );
+    await tester.pumpAndSettle();
+    expect(find.text('Protection active'), findsOneWidget);
+  });
+
+  testWidgets('Turn on protection shows active once the monitor has started',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 1400);
+    addTearDown(tester.view.reset);
+    final bridge = FakeEnforcementBridge(
+      permissions: const PermissionStates(
+        usageAccess: true,
+        overlay: true,
+        notifications: true,
+        notificationAccess: false,
+        screenGuardAccess: false,
+        batteryExempt: true,
+        serviceRunning: false,
+      ),
+    )..holdStart = Completer<void>();
+    await tester.pumpWidget(
+      _wrap(
+        const PermissionsScreen(),
+        overrides: [enforcementBridgeProvider.overrideWithValue(bridge)],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Turn on protection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Protection not active yet'), findsOneWidget);
+
+    bridge.holdStart!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Protection active'), findsOneWidget);
   });
