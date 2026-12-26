@@ -14,14 +14,9 @@ Keeps your private apps private. Lock any app with a PIN or fingerprint, keep it
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The OpenLock PIN keypad covering another app." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="The list of installed apps with switches showing which ones are locked." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="A schedule with its apps, weekdays and start and end times." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Lock screen</td>
-    <td align="center">Locked apps</td>
-    <td align="center">Focus schedule</td>
+    <td width="33%"><img src="docs/pictures/1.webp" alt="OpenLock: Keep private apps private" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/2.webp" alt="OpenLock: You choose what gets locked" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/3.webp" alt="OpenLock: Hide what a message says" width="100%"></td>
   </tr>
 </table>
 
@@ -42,14 +37,9 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="The notification shade showing an app name and a message count with no message text." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="The intruder log listing failed unlock attempts with time and app." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="The relock settings with the choices for when an app locks again." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Hidden notifications</td>
-    <td align="center">Intruder log</td>
-    <td align="center">Relock options</td>
+    <td width="33%"><img src="docs/pictures/4.webp" alt="OpenLock: Locks again when you leave" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/5.webp" alt="OpenLock: Fewer distractions at work" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/6.webp" alt="OpenLock: Know if someone tried to get in" width="100%"></td>
   </tr>
 </table>
 
