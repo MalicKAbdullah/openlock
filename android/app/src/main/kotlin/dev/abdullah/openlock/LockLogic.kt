@@ -1,5 +1,6 @@
 package dev.abdullah.openlock
 
+import android.hardware.biometrics.BiometricPrompt
 import org.json.JSONArray
 import java.util.Calendar
 
@@ -148,4 +149,44 @@ object LockLogic {
      */
     fun hiddenForPrompt(window: OverlayWindow, biometricPromptUp: Boolean): Boolean =
         window == OverlayWindow.ACCESSIBILITY && biometricPromptUp
+
+    /**
+     * Whether the lock opens its biometric prompt now. It is due only once
+     * the lock is all of these at once: SystemUI closes a prompt whose
+     * activity is not on top or not yet in view, and turns the screen on for
+     * one opened while it is off.
+     */
+    fun promptDue(wanted: Boolean, onTop: Boolean, inView: Boolean, screenOn: Boolean): Boolean =
+        wanted && onTop && inView && screenOn
+
+    /** How a biometric prompt ended without unlocking. */
+    enum class PromptEnd {
+        /** The user chose the PIN pad ("Use PIN"), or biometrics cannot be used now (a lockout, no sensor). */
+        DECLINED,
+
+        /**
+         * The user dismissed it, or SystemUI did because another activity or
+         * a system panel came over it. The two report the same error.
+         */
+        DISMISSED,
+
+        /**
+         * The system ended it for another app's request, as when the locked
+         * app asks for a fingerprint of its own beneath the lock. The user
+         * never causes this one.
+         */
+        TAKEN,
+    }
+
+    /**
+     * How a prompt that reported [errorCode] ended. The platform and
+     * androidx.biometric share these values; "Use PIN" reports through the
+     * negative button on the platform and as ERROR_NEGATIVE_BUTTON on
+     * androidx, which is a decline.
+     */
+    fun promptEnd(errorCode: Int): PromptEnd = when (errorCode) {
+        BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> PromptEnd.TAKEN
+        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> PromptEnd.DISMISSED
+        else -> PromptEnd.DECLINED
+    }
 }

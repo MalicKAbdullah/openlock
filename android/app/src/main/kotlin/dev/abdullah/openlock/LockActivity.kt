@@ -41,11 +41,28 @@ class LockActivity : FragmentActivity() {
     private var onTop = false
 
     /**
+     * The system shows this activity: its entrance is over, its window drawn.
+     * That comes after it is resumed and on top, by as long as the phone takes
+     * to draw it. Until then the task list still puts the apps on screen
+     * before it, and SystemUI closes a prompt whose app is not first there.
+     */
+    private var inView = false
+
+    /**
      * The prompt is wanted: from when the PIN pad asks for it until it
      * unlocks, the user chooses the PIN pad ("Use PIN"), or biometrics cannot
      * be used. It opens each time the lock comes on top meanwhile.
      */
     private var biometricWanted = false
+
+    /**
+     * The system ended the prompt for another app's request
+     * ([LockLogic.PromptEnd.TAKEN]). It is still wanted, and opens again once
+     * the locked app is out of sight ([lockedAppLeftView]) or the lock next
+     * comes on top. Until then the lock keeps occluding the app, which is what
+     * takes it out of sight.
+     */
+    private var promptTaken = false
 
     /** The prompt last opened, until it reports a result or another replaces it. */
     private var prompt: LockPrompt? = null
@@ -106,6 +123,8 @@ class LockActivity : FragmentActivity() {
             return
         }
         lockedPackage = target
+        // Recreated in place, it stays in view and makes no new entrance.
+        inView = savedInstanceState != null && savedInstanceState.getBoolean(STATE_IN_VIEW)
         LockSession.lockActivityCreated(this)
         LockSession.unlockListeners += onUnlocked
 
@@ -145,6 +164,17 @@ class LockActivity : FragmentActivity() {
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         onTopChanged(isTopResumedActivity)
+    }
+
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        inView = true
+        if (prompt == null) openPromptIfDue()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_IN_VIEW, inView)
     }
 
     override fun onPause() {
@@ -189,8 +219,8 @@ class LockActivity : FragmentActivity() {
      * whenever another activity is on top as it opens or while it is up (the
      * locked app starting its next screen, a pop-up window), reporting that
      * as the user cancelling, or not at all, and in either order with the
-     * lock losing the top. So a closed prompt stays wanted, and coming on top
-     * is what opens it.
+     * lock losing the top. So a dismissed prompt stays wanted, and coming on
+     * top is what opens it.
      *
      * Off the top, the lock overlay returns above everything at once
      * ([syncPromptShown]); back on top, it steps aside for the prompt again.
@@ -208,22 +238,37 @@ class LockActivity : FragmentActivity() {
 
     /**
      * Asks for the biometric prompt for this lock's PIN pad: it opens now if
-     * the lock is on top, else as soon as it is.
+     * the lock is on top and in view, else as soon as it is.
      */
     fun promptBiometric() {
         biometricWanted = true
         openPromptIfDue()
     }
 
-    /** Opens the prompt anew if it is wanted, the lock is on top and the screen is on. */
+    /**
+     * The locked app is out of sight, where Android refuses an app's
+     * fingerprint requests: a prompt it took opens again now. Opened any
+     * sooner, the two would take it from each other for as long as the app
+     * keeps asking.
+     */
+    fun lockedAppLeftView() {
+        if (promptTaken) openPromptIfDue()
+    }
+
+    /** Opens the prompt anew if it is due ([LockLogic.promptDue]). */
     private fun openPromptIfDue() {
-        if (biometricWanted && onTop && getSystemService(PowerManager::class.java).isInteractive) {
-            openPrompt()
-        }
+        val due = LockLogic.promptDue(
+            wanted = biometricWanted,
+            onTop = onTop,
+            inView = inView,
+            screenOn = getSystemService(PowerManager::class.java).isInteractive,
+        )
+        if (due) openPrompt()
     }
 
     private fun openPrompt() {
         prompt?.cancel()
+        promptTaken = false
         val label = packageManager.getApplicationLabel(
             packageManager.getApplicationInfo(lockedPackage, 0),
         )
@@ -236,16 +281,16 @@ class LockActivity : FragmentActivity() {
                 syncPromptShown()
                 LockSession.markUnlocked(lockedPackage)
             },
-            onDeclined = {
-                // The PIN pad stays until the user asks for the prompt again.
-                biometricWanted = false
+            onEnded = { end ->
                 prompt = null
-                syncPromptShown()
-            },
-            onClosed = {
-                // Still wanted: it opens again when the lock next comes on
-                // top. A lock still on top shows its PIN pad meanwhile.
-                prompt = null
+                when (end) {
+                    // The PIN pad stays until the user asks for the prompt again.
+                    LockLogic.PromptEnd.DECLINED -> biometricWanted = false
+                    // Still wanted: it opens again when the lock next comes on
+                    // top. A lock still on top shows its PIN pad meanwhile.
+                    LockLogic.PromptEnd.DISMISSED -> Unit
+                    LockLogic.PromptEnd.TAKEN -> promptTaken = true
+                }
                 syncPromptShown()
             },
         )
@@ -260,11 +305,12 @@ class LockActivity : FragmentActivity() {
      * The prompt shows above the lock overlay while it is open and the lock
      * is on top; otherwise the overlay covers everything again. The lock
      * activity occludes the windows beneath it while the prompt is open, and
-     * off the top while it is wanted, to open again on the lock's return.
+     * while it waits to open: for the lock to be on top and in view, or for
+     * the app that took it to be out of sight.
      */
     private fun syncPromptShown() {
         val shown = prompt != null && onTop
-        val occlude = prompt != null || (biometricWanted && !onTop)
+        val occlude = prompt != null || promptTaken || (biometricWanted && !(onTop && inView))
         // The lock activity occludes before the overlay steps aside, and the
         // overlay is back before it stops occluding, so the app beneath never
         // shows between the two.
@@ -277,8 +323,8 @@ class LockActivity : FragmentActivity() {
     }
 
     /**
-     * While its prompt is open, or wanted while the lock is off the top, the
-     * lock activity occludes the windows beneath it.
+     * While its prompt is open or waits to open, the lock activity occludes
+     * the windows beneath it.
      *
      * The overlay then covering the locked app is an app overlay, which any
      * visible window that hides overlays hides (Settings beneath the lock,
@@ -322,6 +368,7 @@ class LockActivity : FragmentActivity() {
     companion object {
         private const val EXTRA_PACKAGE = "package"
         private const val EXTRA_PROMPT = "prompt"
+        private const val STATE_IN_VIEW = "in_view"
 
         const val AUTHENTICATORS = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.BIOMETRIC_WEAK
