@@ -189,7 +189,9 @@ class OpenLockMonitorService : Service() {
         // pauses every app beneath it without the user leaving any of them.
         val inView = tracker.visiblePackages()
         for (pkg in lastInView) {
-            if (pkg !in inView) LockSession.relock.left(pkg)
+            if (pkg in inView) continue
+            LockSession.relock.left(pkg)
+            LockSession.lockActivity?.takeIf { it.lockedPackage == pkg }?.lockedAppLeftView()
         }
         lastInView = inView
         // Once the user is in an app, its hidden-notification backlog is stale —
