@@ -26,13 +26,8 @@ class LockPrompt(
     private val activity: FragmentActivity,
     private val title: String,
     private val onSucceeded: () -> Unit,
-    /** The user chose the PIN pad ("Use PIN"), or biometrics cannot be used now (a lockout, no sensor). */
-    private val onDeclined: () -> Unit,
-    /**
-     * It closed without an answer: the user dismissed it, or SystemUI did
-     * because another activity took the top. The two report the same error.
-     */
-    private val onClosed: () -> Unit,
+    /** It ended without unlocking. */
+    private val onEnded: (LockLogic.PromptEnd) -> Unit,
 ) {
     private var ended = false
     private var cancelSignal: () -> Unit = {}
@@ -54,12 +49,14 @@ class LockPrompt(
         result()
     }
 
+    private fun end(end: LockLogic.PromptEnd) = report { onEnded(end) }
+
     private fun openPlatform() {
         val executor = ContextCompat.getMainExecutor(activity)
         val builder = android.hardware.biometrics.BiometricPrompt.Builder(activity)
             .setTitle(title)
             .setSubtitle(SUBTITLE)
-            .setNegativeButton(NEGATIVE, executor) { _, _ -> report(onDeclined) }
+            .setNegativeButton(NEGATIVE, executor) { _, _ -> end(LockLogic.PromptEnd.DECLINED) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setAllowedAuthenticators(LockActivity.AUTHENTICATORS)
         }
@@ -74,7 +71,7 @@ class LockPrompt(
                 ) = report(onSucceeded)
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) =
-                    report(if (errorCode in CLOSED_ERRORS) onClosed else onDeclined)
+                    end(LockLogic.promptEnd(errorCode))
             },
         )
     }
@@ -89,7 +86,7 @@ class LockPrompt(
                 ) = report(onSucceeded)
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) =
-                    report(if (errorCode in CLOSED_ERRORS) onClosed else onDeclined)
+                    end(LockLogic.promptEnd(errorCode))
             },
         )
         cancelSignal = prompt::cancelAuthentication
@@ -106,16 +103,5 @@ class LockPrompt(
     private companion object {
         const val SUBTITLE = "Use your fingerprint or enter your PIN"
         const val NEGATIVE = "Use PIN"
-
-        /**
-         * The errors of a prompt closed without an answer. The platform and
-         * androidx.biometric share these values; "Use PIN" reports through
-         * the negative button on the platform and as ERROR_NEGATIVE_BUTTON on
-         * androidx, which is a decline.
-         */
-        val CLOSED_ERRORS = setOf(
-            android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED,
-            android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
-        )
     }
 }

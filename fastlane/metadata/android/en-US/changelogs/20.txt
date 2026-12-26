@@ -1,0 +1,2 @@
+The fingerprint prompt opens every time a locked app opens. On some phones it could close before you saw it, leaving only the PIN pad.
+If the locked app asks for a fingerprint of its own, the OpenLock prompt comes back by itself.
