@@ -57,6 +57,7 @@ final class PermissionStates {
     required this.screenGuardAccess,
     required this.batteryExempt,
     required this.serviceRunning,
+    this.lending = false,
   });
 
   const PermissionStates.unknown()
@@ -66,7 +67,8 @@ final class PermissionStates {
         notificationAccess = false,
         screenGuardAccess = false,
         batteryExempt = false,
-        serviceRunning = false;
+        serviceRunning = false,
+        lending = false;
 
   final bool usageAccess;
   final bool overlay;
@@ -84,6 +86,9 @@ final class PermissionStates {
   final bool batteryExempt;
   final bool serviceRunning;
 
+  /// Lend mode is on, which the monitor enforces with nothing else locked.
+  final bool lending;
+
   /// The two permissions without which cross-app locking cannot work at all.
   bool get canEnforce => usageAccess && overlay;
 
@@ -98,6 +103,7 @@ final class PermissionStates {
     bool? screenGuardAccess,
     bool? batteryExempt,
     bool? serviceRunning,
+    bool? lending,
   }) =>
       PermissionStates(
         usageAccess: usageAccess ?? this.usageAccess,
@@ -107,6 +113,7 @@ final class PermissionStates {
         screenGuardAccess: screenGuardAccess ?? this.screenGuardAccess,
         batteryExempt: batteryExempt ?? this.batteryExempt,
         serviceRunning: serviceRunning ?? this.serviceRunning,
+        lending: lending ?? this.lending,
       );
 }
 

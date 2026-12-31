@@ -16,9 +16,12 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val store = ConfigStore.get(context)
-        val hasWork = store.lockedPackages().isNotEmpty() ||
-            store.schedules().length() > 0 ||
-            store.lockNewApps()
+        val hasWork = LockLogic.hasWork(
+            locked = store.lockedPackages().size,
+            schedules = store.schedules().length(),
+            lockNewApps = store.lockNewApps(),
+            lending = LendMode.lentApps(store) != null,
+        )
         // An unreadable store starts the service too, which says so.
         if (store.isReadable && (store.pinHash() == null || !hasWork)) return
 

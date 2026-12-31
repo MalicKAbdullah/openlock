@@ -177,4 +177,18 @@ class ForegroundTrackerTest {
         refresh()
         assertEquals(emptySet<String>(), onScreen())
     }
+
+    @Test
+    fun theActivitiesShowingAreToldApartFromTheRestOfTheApp() {
+        poll(
+            ForegroundTracker.ACTIVITY_RESUMED to "phone/Settings",
+            ForegroundTracker.ACTIVITY_PAUSED to "phone/Settings",
+            ForegroundTracker.ACTIVITY_RESUMED to "phone/EmergencyDialer",
+        )
+        assertEquals(setOf("Settings", "EmergencyDialer"), tracker.visibleClasses("phone"))
+        assertEquals(setOf("EmergencyDialer"), tracker.resumedClasses("phone"))
+
+        poll(ForegroundTracker.ACTIVITY_STOPPED to "phone/Settings")
+        assertEquals(setOf("EmergencyDialer"), tracker.visibleClasses("phone"))
+    }
 }

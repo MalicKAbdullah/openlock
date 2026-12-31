@@ -18,7 +18,9 @@ final class PermissionsController extends AsyncNotifier<PermissionStates> {
       final states = await _bridge.getPermissionStates();
       final enforces =
           ref.read(configControllerProvider).valueOrNull?.enforces ?? false;
-      if (!enforces || !states.canEnforce || states.serviceRunning) {
+      if (!(enforces || states.lending) ||
+          !states.canEnforce ||
+          states.serviceRunning) {
         return states;
       }
       await _bridge.startService();

@@ -38,14 +38,21 @@ class OpenLockNotificationListenerService : NotificationListenerService() {
      *  count shown in the redacted notice. Keys only — never content. */
     private val hiddenKeys = ConcurrentHashMap<String, MutableSet<String>>()
 
+    private var connected = false
+
+    /** Lending also hides what is already in the shade. */
+    private val onLendChanged: () -> Unit = ::hidePosted
+
     override fun onCreate() {
         super.onCreate()
         store = ConfigStore.get(this)
         instance = this
         ensureChannel()
+        LendMode.listeners += onLendChanged
     }
 
     override fun onDestroy() {
+        LendMode.listeners -= onLendChanged
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -53,6 +60,22 @@ class OpenLockNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         instance = this
+        connected = true
+        hidePosted()
+    }
+
+    override fun onListenerDisconnected() {
+        connected = false
+        super.onListenerDisconnected()
+    }
+
+    private fun hidePosted() {
+        if (!connected || LendMode.lentApps(store) == null) return
+        // Summaries last: cancelling one takes its notifications with it,
+        // which are counted first.
+        activeNotifications
+            .sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }
+            .forEach(::onNotificationPosted)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
@@ -60,19 +83,39 @@ class OpenLockNotificationListenerService : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         // Never touch our own redacted notifications.
         if (pkg == packageName) return
-        if (!store.shouldHideNotificationsFor(pkg)) return
+        val lentTo = LendMode.lentApps(store)
+        val hiddenForLend = lentTo != null &&
+            LockLogic.hidesNotificationsWhileLent(pkg, lentTo, EssentialApps.of(this))
+        if (!hiddenForLend && !store.shouldHideNotificationsFor(pkg)) return
 
         val notification = sbn.notification ?: return
         val flags = notification.flags
-        val redact = NotificationRedaction.shouldRedact(
-            hideEnabledForApp = true,
-            isOngoing = flags and Notification.FLAG_ONGOING_EVENT != 0,
-            isForegroundService = flags and Notification.FLAG_FOREGROUND_SERVICE != 0,
-            isGroupSummary = flags and Notification.FLAG_GROUP_SUMMARY != 0,
-            isMediaSession = hasMediaSession(notification),
-            category = notification.category,
-        )
-        if (!redact) return
+        val ongoing = flags and Notification.FLAG_ONGOING_EVENT != 0
+        val foregroundService = flags and Notification.FLAG_FOREGROUND_SERVICE != 0
+        val groupSummary = flags and Notification.FLAG_GROUP_SUMMARY != 0
+        if (hiddenForLend) {
+            val hiding = NotificationRedaction.hidingWhileLent(
+                isOngoing = ongoing,
+                isForegroundService = foregroundService,
+                isGroupSummary = groupSummary,
+                isMediaSession = hasMediaSession(notification),
+                category = notification.category,
+            )
+            if (hiding == NotificationRedaction.Hiding.CANCEL) {
+                runCatching { cancelNotification(sbn.key) }
+            }
+            if (hiding != NotificationRedaction.Hiding.REPLACE) return
+        } else {
+            val redact = NotificationRedaction.shouldRedact(
+                hideEnabledForApp = true,
+                isOngoing = ongoing,
+                isForegroundService = foregroundService,
+                isGroupSummary = groupSummary,
+                isMediaSession = hasMediaSession(notification),
+                category = notification.category,
+            )
+            if (!redact) return
+        }
 
         // Record the key, drop the original, and (re)post the redacted notice.
         val keys = hiddenKeys.getOrPut(pkg) { java.util.Collections.synchronizedSet(HashSet()) }

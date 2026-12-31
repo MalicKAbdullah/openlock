@@ -31,6 +31,11 @@ class ConfigStore private constructor(private val context: Context) {
     @Volatile
     private var config: JSONObject? = null
 
+    /** Lend mode's state; null while the store cannot be read. */
+    @Volatile
+    var lend: LendStore? = null
+        private set
+
     val isReadable: Boolean
         get() = opened != null
 
@@ -43,6 +48,7 @@ class ConfigStore private constructor(private val context: Context) {
         if (opened == null) {
             EncryptedStores.open(context, EncryptedStores.ENFORCEMENT)?.let {
                 config = it.getString(KEY_CONFIG, null)?.let(::JSONObject)
+                lend = LendStore(it)
                 opened = it
             }
         }

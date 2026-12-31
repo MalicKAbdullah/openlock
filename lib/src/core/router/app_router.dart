@@ -9,6 +9,7 @@ import 'package:openlock/src/features/auth/screens/setup_pin_screen.dart';
 import 'package:openlock/src/features/auth/screens/unlock_screen.dart';
 import 'package:openlock/src/features/backup/screens/backup_screen.dart';
 import 'package:openlock/src/features/intruder/screens/intruder_log_screen.dart';
+import 'package:openlock/src/features/lend/screens/lend_screen.dart';
 import 'package:openlock/src/features/onboarding/screens/onboarding_screen.dart';
 import 'package:openlock/src/features/onboarding/screens/permissions_screen.dart';
 import 'package:openlock/src/features/schedules/screens/schedule_editor_screen.dart';
@@ -35,6 +36,7 @@ abstract final class AppRoutes {
   static const String relock = '/relock';
   static const String about = '/about';
   static const String backup = '/backup';
+  static const String lend = '/lend';
 }
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -137,6 +139,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.backup,
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, __) => const BackupScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.lend,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (_, __) => const LendScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => HomeShell(shell: shell),

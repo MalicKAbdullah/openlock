@@ -17,6 +17,8 @@ import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/models/relock_policy.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 import 'package:openlock/src/features/intruder/providers/intruder_providers.dart';
+import 'package:openlock/src/features/lend/providers/lend_providers.dart';
+import 'package:openlock/src/features/lend/widgets/lend_home.dart';
 
 class AppPickerScreen extends ConsumerStatefulWidget {
   const AppPickerScreen({super.key});
@@ -119,7 +121,7 @@ class _AppPickerScreenState extends ConsumerState<AppPickerScreen> {
         if (!kStoreBuild) _UpdateBannerCard(),
         HomeStarCard(),
         _ProtectionOffBanner(),
-        _ProtectionHero(),
+        _Hero(),
       ],
     ),
     Padding(
@@ -127,6 +129,7 @@ class _AppPickerScreenState extends ConsumerState<AppPickerScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          LendRow(),
           _LockNewAppsTile(),
           SizedBox(height: AppSpacing.smd),
           _ShowSystemAppsTile(),
@@ -182,6 +185,22 @@ class _LockedCount extends ConsumerWidget {
   }
 }
 
+/// The card at the top: what is open while the phone is lent, what is guarded
+/// otherwise.
+class _Hero extends ConsumerWidget {
+  const _Hero();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(_lentProvider) ? const LentCard() : const _ProtectionHero();
+}
+
+final _lentProvider = Provider.autoDispose<bool>(
+  (ref) => ref.watch(
+    lendControllerProvider.select((s) => s.valueOrNull?.active == true),
+  ),
+);
+
 /// Whether the monitor is running and able to lock; null until known.
 final _guardingProvider = Provider.autoDispose<bool?>((ref) {
   final states = ref.watch(permissionsControllerProvider);
@@ -195,9 +214,12 @@ class _ProtectionOffBanner extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enforces = ref.watch(
-      configControllerProvider.select((c) => c.valueOrNull?.enforces ?? false),
-    );
+    final enforces = ref.watch(_lentProvider) ||
+        ref.watch(
+          configControllerProvider.select(
+            (c) => c.valueOrNull?.enforces ?? false,
+          ),
+        );
     if (!enforces || ref.watch(_guardingProvider) != false) {
       return const SizedBox.shrink();
     }

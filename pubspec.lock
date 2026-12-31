@@ -93,8 +93,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_crypto
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.0.1"
@@ -102,8 +102,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_lock
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.3.0"
@@ -111,8 +111,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_star
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.1.0"
@@ -120,8 +120,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_storage
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.0.1"
@@ -129,8 +129,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_theme
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.2.0"
@@ -138,8 +138,8 @@ packages:
     dependency: "direct main"
     description:
       path: core_ui
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
     version: "0.0.1"
@@ -147,11 +147,11 @@ packages:
     dependency: "direct main"
     description:
       path: core_update
-      ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
-      resolved-ref: "998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31"
+      ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
+      resolved-ref: "2313377d3565c42fc9826b40da318ea0353a0ef9"
       url: "https://github.com/MalicKAbdullah/secure-suite-core.git"
     source: git
-    version: "0.2.0"
+    version: "0.3.0"
   crypto:
     dependency: transitive
     description:

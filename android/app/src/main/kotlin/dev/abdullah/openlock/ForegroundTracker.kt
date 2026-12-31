@@ -114,6 +114,19 @@ class ForegroundTracker {
         return packages
     }
 
+    /** The classes of [packageName]'s activities still in view. */
+    fun visibleClasses(packageName: String): Set<String> =
+        classes(packageName) { it.resumed > 0 || it.pausedInView }
+
+    /** The classes of [packageName]'s resumed activities. */
+    fun resumedClasses(packageName: String): Set<String> =
+        classes(packageName) { it.resumed > 0 }
+
+    private fun classes(packageName: String, include: (Instances) -> Boolean): Set<String> =
+        activities.entries
+            .filter { it.key.substringBefore('/') == packageName && include(it.value) }
+            .mapTo(HashSet()) { it.key.substringAfter('/') }
+
     companion object {
         // UsageEvents.Event types, as plain ints so the tracker runs in JVM tests.
         const val ACTIVITY_RESUMED = 1

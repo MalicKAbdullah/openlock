@@ -83,11 +83,17 @@ final class FakeBiometricAuth implements IBiometricAuth {
   bool available;
   bool willSucceed;
 
+  /// How often [authenticate] was asked.
+  int prompts = 0;
+
   @override
   Future<bool> isAvailable() async => available;
 
   @override
-  Future<bool> authenticate({required String reason}) async => willSucceed;
+  Future<bool> authenticate({required String reason}) async {
+    prompts++;
+    return willSucceed;
+  }
 
   @override
   Future<bool> confirmDeviceOwner({required String reason}) async =>

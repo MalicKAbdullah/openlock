@@ -25,6 +25,7 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 ## Features
 
 - **PIN or fingerprint**: lock any installed app, picked from a searchable list.
+- **Lend mode**: hand over your phone with only the apps you choose open. Everything else asks for your PIN until you end it with your PIN or fingerprint. Start it in OpenLock or with its quick settings button.
 - **New apps**: lock newly installed apps automatically.
 - **Relock timing**: lock again when you leave, after 1, 5, 15 or 30 minutes, or when the screen turns off.
 - **Schedules**: lock chosen apps during set hours and weekdays, including overnight.
@@ -79,7 +80,7 @@ There are no accounts, ads, analytics or crash reporting.
 | Install packages | Hand a downloaded update to Android's installer | Used only when you update |
 | Biometrics | Unlock with a fingerprint | Yes |
 | Accessibility service | Guard the OpenLock uninstall screens and keep the lock above system screens | Yes |
-| Notification access | Hide the notification text of locked apps | Yes |
+| Notification access | Hide the notification text of locked apps, and notifications of other apps in Lend mode | Yes |
 | Device administrator | Block uninstall. It cannot wipe or lock the phone | Yes |
 | Camera | Intruder photos | Yes |
 | Ignore battery optimisation | Stop the phone from closing the lock | Yes |

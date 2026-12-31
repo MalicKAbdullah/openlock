@@ -19,21 +19,24 @@ abstract final class AppListFilter {
           if (showSystemApps || lockedPackages.contains(app.packageName)) app,
       ];
 
-  /// Filters [apps] by a case-insensitive [query] over label and package
-  /// name, then sorts them: locked apps first, then alphabetically by label
+  /// The [apps] whose label or package name holds [query], in any case.
+  static List<InstalledApp> matching(List<InstalledApp> apps, String query) {
+    final q = query.trim().toLowerCase();
+    return q.isEmpty
+        ? List<InstalledApp>.of(apps)
+        : apps
+            .where((a) => a.labelKey.contains(q) || a.packageKey.contains(q))
+            .toList();
+  }
+
+  /// The apps [matching] [query], sorted: locked apps first, then alphabetically by label
   /// (case-insensitive), with package name as a stable tiebreaker.
   static List<InstalledApp> apply({
     required List<InstalledApp> apps,
     required Set<String> lockedPackages,
     String query = '',
   }) {
-    final q = query.trim().toLowerCase();
-    final filtered = q.isEmpty
-        ? List<InstalledApp>.of(apps)
-        : apps
-            .where((a) => a.labelKey.contains(q) || a.packageKey.contains(q))
-            .toList();
-
+    final filtered = matching(apps, query);
     filtered.sort((a, b) {
       final aLocked = lockedPackages.contains(a.packageName);
       final bLocked = lockedPackages.contains(b.packageName);

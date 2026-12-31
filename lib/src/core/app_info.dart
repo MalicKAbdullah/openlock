@@ -8,6 +8,9 @@ abstract final class AppInfo {
   /// The GitHub repository: releases to update from, and the page to star.
   static const String owner = 'MalicKAbdullah';
   static const String repo = 'openlock';
+
+  /// The history of what changed, shipped in the app.
+  static const String whatsNewAsset = 'assets/whats_new.md';
 }
 
 /// Installed app version from the platform (pubspec `version`), read once.

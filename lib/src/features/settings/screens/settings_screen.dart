@@ -6,6 +6,7 @@ import 'package:core_update/core_update.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:openlock/src/core/app_info.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/router/app_router.dart';
 import 'package:openlock/src/core/store_build.dart';
@@ -375,6 +376,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
             const SectionLead(kStoreBuild ? 'About' : 'Updates and about'),
             RowGroup(
               children: [
+                SettingsTile(
+                  icon: Icons.new_releases_outlined,
+                  title: "What's new",
+                  subtitle: 'Changes in each version',
+                  onTap: () => openWhatsNew(context, AppInfo.whatsNewAsset),
+                ),
                 if (!kStoreBuild) const UpdateTiles(),
                 SettingsTile(
                   icon: Icons.info_outline,

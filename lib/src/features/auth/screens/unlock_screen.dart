@@ -18,6 +18,7 @@ import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
 import 'package:openlock/src/features/auth/widgets/pin_entry_panel.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
+import 'package:openlock/src/features/lend/providers/lend_providers.dart';
 import 'package:openlock/src/features/auth/widgets/new_pin_formatters.dart';
 
 /// Unlock gate for opening OpenLock itself, on the suite's [LockLayout]: PIN
@@ -55,7 +56,7 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _syncCooldown();
-      _tryBiometric();
+      if (ref.read(sessionProvider.notifier).promptsOnShow) _tryBiometric();
     });
   }
 
@@ -87,11 +88,16 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
 
   /// Starts the system prompt; the fingerprint button brings it back. The
   /// prompt shows its own mismatch and cancel feedback, so a failed or
-  /// dismissed prompt adds nothing here.
+  /// dismissed prompt adds nothing here. While the phone is lent it is the
+  /// platform's own prompt, so one touch also lets this screen end lending.
   Future<void> _tryBiometric() async {
     final session = ref.read(sessionProvider.notifier);
     if (!session.biometricEnabled) return;
-    if (await ref.read(biometricServiceProvider).authenticate()) {
+    final lend = ref.read(lendControllerProvider.notifier);
+    final passed = lend.lent
+        ? await lend.proveWithFingerprint()
+        : await ref.read(biometricServiceProvider).authenticate();
+    if (passed) {
       session.markUnlocked(UnlockMethod.biometric, then: AppRoutes.apps);
     }
   }
@@ -103,6 +109,8 @@ class _UnlockScreenState extends ConsumerState<UnlockScreen> {
       case UnlockSuccess():
         // Re-push config in case anything changed while locked.
         unawaited(ref.read(configControllerProvider.notifier).pushToNative());
+        await ref.read(lendControllerProvider.notifier).proveOwner(pin);
+        if (!mounted) return;
         ref
             .read(sessionProvider.notifier)
             .markUnlocked(UnlockMethod.pin, then: AppRoutes.apps);

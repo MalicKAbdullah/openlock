@@ -1,7 +1,6 @@
 package dev.abdullah.openlock
 
 import android.app.Activity
-import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -16,7 +15,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
@@ -355,13 +353,14 @@ class EnforcementPlugin(private val activity: Activity) :
     // --- Permissions --------------------------------------------------------
 
     private fun permissionStates(): Map<String, Any?> = mapOf(
-        "usageAccess" to hasUsageAccess(),
+        "usageAccess" to LendMode.hasUsageAccess(activity),
         "overlay" to hasOverlay(),
         "notifications" to hasNotifications(),
         "notificationAccess" to hasNotificationAccess(),
         "screenGuardAccess" to hasScreenGuardAccess(),
         "batteryExempt" to isBatteryExempt(),
         "serviceRunning" to OpenLockMonitorService.state.isRunning,
+        "lending" to (LendMode.lentApps(store) != null),
     )
 
     /** Whether OpenLock holds notification-listener access (required to hide
@@ -384,29 +383,6 @@ class EnforcementPlugin(private val activity: Activity) :
         ) ?: return false
         val me = ComponentName(activity, OpenLockGuardAccessibilityService::class.java)
         return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
-
-    private fun hasUsageAccess(): Boolean {
-        return try {
-            val appOps = activity.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    activity.packageName,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    activity.packageName,
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: Exception) {
-            false
-        }
     }
 
     private fun hasOverlay(): Boolean = Settings.canDrawOverlays(activity)
@@ -464,6 +440,10 @@ class EnforcementPlugin(private val activity: Activity) :
     }
 
     private fun stopService(result: MethodChannel.Result) {
+        if (LendMode.lentApps(store) != null) {
+            result.error("lend_mode_on", "The monitor runs while Lend mode is on", null)
+            return
+        }
         activity.stopService(Intent(activity, OpenLockMonitorService::class.java))
         LockSession.relock.forgetUnlocks()
         OpenLockMonitorService.state.whenRunning(false) { result.success(null) }

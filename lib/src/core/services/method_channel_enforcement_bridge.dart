@@ -116,6 +116,7 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
       screenGuardAccess: raw['screenGuardAccess'] == true,
       batteryExempt: raw['batteryExempt'] == true,
       serviceRunning: raw['serviceRunning'] == true,
+      lending: raw['lending'] == true,
     );
   }
 

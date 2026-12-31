@@ -12,8 +12,10 @@ import 'package:openlock/src/core/storage_keys.dart';
 import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/services/config_repository.dart';
+import 'package:openlock/src/features/lend/providers/lend_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_lend_bridge.dart';
 import 'fakes.dart';
 
 /// The whole app (real router, providers and services) over in-memory fakes.
@@ -26,6 +28,7 @@ final class AppHarness {
   final clock = FakeClock(DateTime(2026, 10, 27, 9));
   final bridge = FakeEnforcementBridge();
   final biometric = FakeBiometricAuth();
+  final lend = FakeLendBridge();
   late final ProviderContainer container;
 
   static const pin = '258025';
@@ -48,6 +51,7 @@ final class AppHarness {
         configFileStoreProvider.overrideWithValue(files),
         clockProvider.overrideWithValue(clock),
         enforcementBridgeProvider.overrideWithValue(bridge),
+        lendBridgeProvider.overrideWithValue(lend),
         biometricAuthProvider.overrideWithValue(biometric),
         keyDerivationProvider.overrideWithValue(const FakeKeyDerivation()),
         appearanceProvider.overrideWithValue(appearance),
@@ -79,6 +83,10 @@ final class AppHarness {
       }
       await container.read(sessionProvider.notifier).resolved;
     });
+    // As in main, known before the first frame. Read in the test's own zone,
+    // so that pumping drives what follows it.
+    container.read(lendControllerProvider);
+    await tester.pump();
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,

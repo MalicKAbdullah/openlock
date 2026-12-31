@@ -4,6 +4,7 @@ import 'package:openlock/src/core/perf_log.dart';
 import 'package:openlock/src/core/storage_keys.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
+import 'package:openlock/src/features/lend/providers/lend_providers.dart';
 
 /// High-level authentication state for opening the OpenLock app itself.
 enum AuthStatus { unknown, needsSetup, locked, unlocked }
@@ -35,6 +36,7 @@ final class SessionNotifier extends Notifier<AuthStatus> {
   late Future<void> _resolved;
   bool _biometricEnabled = false;
   bool _recoveryOfferDue = false;
+  bool _promptsOnShow = true;
 
   /// How this session was unlocked; null while locked.
   UnlockMethod? get unlockedWith => _unlockedWith;
@@ -45,6 +47,9 @@ final class SessionNotifier extends Notifier<AuthStatus> {
   /// Whether the unlock screen prompts for a fingerprint. Read with the
   /// status, so the prompt can fire on the unlock screen's first frame.
   bool get biometricEnabled => _biometricEnabled;
+
+  /// Whether that prompt opens by itself when the unlock screen appears.
+  bool get promptsOnShow => _promptsOnShow;
 
   @override
   AuthStatus build() {
@@ -118,6 +123,7 @@ final class SessionNotifier extends Notifier<AuthStatus> {
         .resetWithRecoveryKey(recoveryKey: recoveryKey, newPin: newPin);
     if (result is UnlockSuccess) {
       await ref.read(configControllerProvider.notifier).pushToNative();
+      await ref.read(lendControllerProvider.notifier).proveOwner(newPin);
       // The key was just used, so the offer to create one is moot.
       _open(UnlockMethod.recoveryKey);
     }
@@ -154,7 +160,10 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     return result;
   }
 
-  Future<void> lock() async {
+  /// Back to the unlock screen. [prompt] is whether the fingerprint prompt
+  /// opens by itself there.
+  Future<void> lock({bool prompt = true}) async {
+    _promptsOnShow = prompt;
     _unlockedWith = null;
     await _resolve();
   }
