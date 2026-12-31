@@ -2,3 +2,6 @@ New
 - Lend mode: Hand over your phone with only the apps you choose open.
 - Quick settings button: Add the Lend mode button to the panel you pull down from the top, and start it there.
 - What's new page: See what changed in each version, from Settings.
+
+Improved
+- OpenLock locks itself when you leave it, so nobody else can change your settings.

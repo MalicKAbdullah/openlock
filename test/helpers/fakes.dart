@@ -132,6 +132,14 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
   bool deviceAdminRequested = false;
   bool deviceAdminDeactivated = false;
 
+  final StreamController<void> _left = StreamController.broadcast();
+
+  /// The owner leaving OpenLock.
+  void leave() => _left.add(null);
+
+  @override
+  Stream<void> get left => _left.stream;
+
   final StreamController<void> _newAppLocks = StreamController.broadcast();
 
   /// What the platform has locked on install and not had acknowledged.

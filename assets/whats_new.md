@@ -6,6 +6,10 @@
 - **Quick settings button**: Add the Lend mode button to the panel you pull down from the top, and start it there.
 - **What's new page**: See what changed in each version, from Settings.
 
+### Improved
+
+- OpenLock locks itself when you leave it, so nobody else can change your settings.
+
 ## 1.16.3 (2026-12-31)
 
 ### Improved

@@ -53,6 +53,20 @@ void main() {
     expect(find.byType(home), findsOneWidget);
   });
 
+  testWidgets('leaving the app locks it, and the PIN opens it again',
+      (tester) async {
+    final app = await locked(tester);
+    await app.enterOnKeypad(pin);
+    await app.pumpUntil(() => app.status == AuthStatus.unlocked);
+
+    app.bridge.leave();
+    await app.pumpUntil(() => app.status == AuthStatus.locked);
+    await app.pumpUntil(() => find.byType(home).evaluate().isEmpty);
+
+    await app.enterOnKeypad(pin);
+    await app.pumpUntil(() => app.status == AuthStatus.unlocked);
+  });
+
   testWidgets('a wrong PIN is announced, clears the dots and stays locked',
       (tester) async {
     final app = await locked(tester);

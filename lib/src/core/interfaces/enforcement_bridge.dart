@@ -147,6 +147,10 @@ final class IntruderRecord {
 /// the whole Flutter app is testable with an in-memory fake — no platform
 /// channels in tests.
 abstract interface class IEnforcementBridge {
+  /// Fires when OpenLock has been left. A system screen it opened itself does
+  /// not count, unless the phone's screen turns off there.
+  Stream<void> get left;
+
   /// Fires when the platform has locked newly installed apps.
   Stream<void> get newAppLocks;
 

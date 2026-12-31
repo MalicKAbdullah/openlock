@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/perf_log.dart';
@@ -53,6 +55,10 @@ final class SessionNotifier extends Notifier<AuthStatus> {
 
   @override
   AuthStatus build() {
+    final left = ref.watch(enforcementBridgeProvider).left.listen((_) {
+      if (state == AuthStatus.unlocked) unawaited(lock());
+    });
+    ref.onDispose(left.cancel);
     _resolved = _resolve();
     return AuthStatus.unknown;
   }

@@ -1,6 +1,5 @@
 package dev.abdullah.openlock
 
-import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -18,6 +17,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -38,7 +38,7 @@ import java.util.concurrent.Executors
  * main thread so they never hold up a Flutter frame; replies are posted back
  * to the main thread, where MethodChannel results must be delivered.
  */
-class EnforcementPlugin(private val activity: Activity) :
+class EnforcementPlugin(private val activity: ComponentActivity) :
     MethodChannel.MethodCallHandler {
 
     private var channel: MethodChannel? = null
@@ -54,6 +54,8 @@ class EnforcementPlugin(private val activity: Activity) :
         mainHandler.post { channel?.invokeMethod("intrudersChanged", null) }
     }
 
+    private val visit = OwnerVisit(activity) { channel?.invokeMethod("left", null) }
+
     /** App list and icon rendering; independent requests, so two workers. */
     private val appsExecutor: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -61,6 +63,7 @@ class EnforcementPlugin(private val activity: Activity) :
         channel = MethodChannel(messenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        activity.lifecycle.addObserver(visit)
         NewApps.listeners += onNewApps
         storeExecutor.execute { store.intruderListeners += onIntruder }
     }
@@ -490,10 +493,11 @@ class EnforcementPlugin(private val activity: Activity) :
 
     /**
      * Only the unlocked app asks for these screens, so the owner is not asked
-     * for the PIN again on the Settings page it sent them to.
+     * for the PIN again on the Settings page it sent them to, nor on return.
      */
     private fun admitOwnerToSettings() {
         LockSession.relock.unlocked(UninstallGuard.SETTINGS_PACKAGE)
+        visit.sentToSystemScreen()
     }
 
     companion object {
