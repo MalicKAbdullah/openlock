@@ -3,6 +3,7 @@ import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/features/enforcement/models/lock_config.dart';
 import 'package:openlock/src/features/enforcement/models/relock_policy.dart';
 import 'package:openlock/src/features/enforcement/services/config_repository.dart';
+import 'package:openlock/src/features/onboarding/providers/permissions_providers.dart';
 import 'package:openlock/src/features/schedules/models/lock_schedule.dart';
 
 /// Owns the [LockConfig] source of truth. Every mutation persists the config
@@ -61,7 +62,8 @@ final class ConfigController extends AsyncNotifier<LockConfig> {
   }
 
   /// Rebuilds the native enforcement map from the current config plus the
-  /// stored PIN verifier and hands it to the native layer.
+  /// stored PIN verifier and hands it to the native layer, whose monitor then
+  /// runs if there is anything to enforce.
   Future<void> pushToNative() async {
     final config = state.valueOrNull;
     if (config == null) return;
@@ -76,6 +78,7 @@ final class ConfigController extends AsyncNotifier<LockConfig> {
             biometricEnabled: biometricEnabled,
           ),
         );
+    await ref.read(permissionsControllerProvider.notifier).refresh();
   }
 
   Future<void> toggleApp(String packageName) async {

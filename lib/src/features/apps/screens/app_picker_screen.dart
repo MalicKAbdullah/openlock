@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/store_build.dart';
+import 'package:go_router/go_router.dart';
+import 'package:openlock/src/core/router/app_router.dart';
+import 'package:openlock/src/features/onboarding/providers/permissions_providers.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
 import 'package:openlock/src/features/apps/providers/apps_providers.dart';
 import 'package:openlock/src/features/apps/widgets/app_icon.dart';
@@ -115,6 +118,7 @@ class _AppPickerScreenState extends ConsumerState<AppPickerScreen> {
       children: [
         if (!kStoreBuild) _UpdateBannerCard(),
         HomeStarCard(),
+        _ProtectionOffBanner(),
         _ProtectionHero(),
       ],
     ),
@@ -178,6 +182,38 @@ class _LockedCount extends ConsumerWidget {
   }
 }
 
+/// Whether the monitor is running and able to lock; null until known.
+final _guardingProvider = Provider.autoDispose<bool?>((ref) {
+  final states = ref.watch(permissionsControllerProvider);
+  if (states.hasError) return false;
+  return states.valueOrNull?.protectionActive;
+});
+
+/// Says that locked apps open freely, and leads to what is missing.
+class _ProtectionOffBanner extends ConsumerWidget {
+  const _ProtectionOffBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enforces = ref.watch(
+      configControllerProvider.select((c) => c.valueOrNull?.enforces ?? false),
+    );
+    if (!enforces || ref.watch(_guardingProvider) != false) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.smd),
+      child: AppBanner(
+        kind: BannerKind.warning,
+        icon: Icons.gpp_maybe_rounded,
+        title: 'Your apps are not locked',
+        message: 'Protection is off. Tap to turn it on.',
+        onTap: () => context.push(AppRoutes.permissions),
+      ),
+    );
+  }
+}
+
 /// The dashboard hero: how many apps are guarded, with schedules, intruder
 /// events and the relock rule that explain the protection beneath it.
 class _ProtectionHero extends ConsumerWidget {
@@ -197,10 +233,22 @@ class _ProtectionHero extends ConsumerWidget {
     final intruders = ref.watch(intruderControllerProvider).valueOrNull;
     final activeSchedules = config.schedules.where((s) => s.enabled).length;
     // Until the app list arrives, the configured set is the best answer.
-    final guarded = (lockedCount ?? config.lockedPackages.length) > 0;
+    final anyLocked = (lockedCount ?? config.lockedPackages.length) > 0;
+    final guarding = ref.watch(_guardingProvider);
     return HeroMetricCard(
       label: 'Protected apps',
-      trailing: _GuardPill(guarded: guarded),
+      trailing: switch ((anyLocked, guarding)) {
+        (false, _) =>
+          _GuardPill(label: 'Nothing locked', color: c.textSecondary),
+        (true, true) => _GuardPill(
+            label: 'Guarding',
+            color: c.positive,
+            background: c.positiveContainer,
+            locked: true,
+          ),
+        (true, false) => _GuardPill(label: 'Not guarding', color: c.negative),
+        (true, null) => null,
+      },
       value: ValueText(
         lockedCount == null ? '-' : '$lockedCount',
         style: AppTextStyles.hero.copyWith(color: c.textPrimary),
@@ -229,16 +277,24 @@ class _ProtectionHero extends ConsumerWidget {
 }
 
 class _GuardPill extends StatelessWidget {
-  const _GuardPill({required this.guarded});
-  final bool guarded;
+  const _GuardPill({
+    required this.label,
+    required this.color,
+    this.background,
+    this.locked = false,
+  });
+
+  final String label;
+  final Color color;
+  final Color? background;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
-    final color = guarded ? c.positive : c.textSecondary;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: guarded ? c.positiveContainer : c.surfaceAlt,
+        color: background ?? c.surfaceAlt,
         shape: const StadiumBorder(),
       ),
       child: Padding(
@@ -247,13 +303,13 @@ class _GuardPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              guarded ? Icons.lock_rounded : Icons.lock_open_rounded,
+              locked ? Icons.lock_rounded : Icons.lock_open_rounded,
               size: 16,
               color: color,
             ),
             const SizedBox(width: 6),
             Text(
-              guarded ? 'Guarding' : 'Nothing locked',
+              label,
               style: AppTextStyles.labelStrong.copyWith(color: color),
             ),
           ],

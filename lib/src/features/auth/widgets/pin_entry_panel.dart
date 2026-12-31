@@ -81,7 +81,7 @@ class PinEntryPanelState extends State<PinEntryPanel> {
   }
 
   void _append(String digit) {
-    if (!widget.enabled || _pin.length >= 12) return;
+    if (!widget.enabled || _pin.length >= PinAuthService.maxPinLength) return;
     setState(() => _pin += digit);
   }
 

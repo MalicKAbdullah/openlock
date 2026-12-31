@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
+import 'package:openlock/src/features/auth/widgets/new_pin_formatters.dart';
 
 /// Changes the app PIN. In a session opened with a fingerprint, a fresh
 /// fingerprint replaces the current PIN as proof.
@@ -102,6 +103,7 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
               AppTextField(
                 label: 'New PIN',
                 controller: _newController,
+                inputFormatters: newPinFormatters,
                 obscureText: true,
                 monospace: true,
                 clearable: false,
@@ -111,6 +113,7 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
               AppTextField(
                 label: 'Confirm new PIN',
                 controller: _confirmController,
+                inputFormatters: newPinFormatters,
                 obscureText: true,
                 monospace: true,
                 clearable: false,

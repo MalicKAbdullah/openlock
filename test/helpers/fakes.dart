@@ -192,23 +192,31 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
   @override
   Future<PermissionStates> getPermissionStates() async => permissions;
 
-  @override
-  Future<void> requestUsageAccess() async {}
+  /// The system permission screens asked for, in order.
+  final List<String> systemScreens = [];
 
   @override
-  Future<void> requestOverlayPermission() async {}
+  Future<void> requestUsageAccess() async => systemScreens.add('UsageAccess');
 
   @override
-  Future<void> requestBatteryExemption() async {}
+  Future<void> requestOverlayPermission() async =>
+      systemScreens.add('OverlayPermission');
 
   @override
-  Future<void> requestNotificationPermission() async {}
+  Future<void> requestBatteryExemption() async =>
+      systemScreens.add('BatteryExemption');
 
   @override
-  Future<void> requestNotificationAccess() async {}
+  Future<void> requestNotificationPermission() async =>
+      systemScreens.add('NotificationPermission');
 
   @override
-  Future<void> requestScreenGuardAccess() async {}
+  Future<void> requestNotificationAccess() async =>
+      systemScreens.add('NotificationAccess');
+
+  @override
+  Future<void> requestScreenGuardAccess() async =>
+      systemScreens.add('ScreenGuardAccess');
 
   @override
   Future<bool> isServiceRunning() async => serviceRunning;

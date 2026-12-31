@@ -1,1 +1,5 @@
+- Locking an app always turns protection on, and opening OpenLock turns it back on if Android stopped it.
+- The home page says so when your apps are not being guarded, and takes you to the fix.
+- A new PIN can only be what the keypad can type: 6 to 12 digits.
+- Editing a schedule that is off no longer turns it on.
 - Locking or unlocking an app in the list is smoother.

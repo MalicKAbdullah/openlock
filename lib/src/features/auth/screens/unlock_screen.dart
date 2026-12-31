@@ -18,6 +18,7 @@ import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
 import 'package:openlock/src/features/auth/widgets/pin_entry_panel.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
+import 'package:openlock/src/features/auth/widgets/new_pin_formatters.dart';
 
 /// Unlock gate for opening OpenLock itself, on the suite's [LockLayout]: PIN
 /// dots and keypad, an optional fingerprint button low on the screen, and an
@@ -311,6 +312,7 @@ class _RecoveryFormState extends ConsumerState<_RecoveryForm> {
               const SizedBox(height: LockLayout.gap),
               AppTextField(
                 controller: _pin,
+                inputFormatters: newPinFormatters,
                 label: 'New PIN',
                 obscureText: true,
                 monospace: true,
@@ -323,6 +325,7 @@ class _RecoveryFormState extends ConsumerState<_RecoveryForm> {
                 trigger: _failures,
                 child: AppTextField(
                   controller: _confirm,
+                  inputFormatters: newPinFormatters,
                   label: 'Confirm new PIN',
                   obscureText: true,
                   monospace: true,
