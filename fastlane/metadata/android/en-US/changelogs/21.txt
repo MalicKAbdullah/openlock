@@ -1,0 +1,1 @@
+- Smoother scrolling and page changes on phones with recent Qualcomm graphics, such as the Galaxy S26 Ultra
