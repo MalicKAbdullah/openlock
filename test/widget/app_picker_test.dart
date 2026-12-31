@@ -75,6 +75,40 @@ void main() {
     );
   }
 
+  testWidgets('locking an app rebuilds no other row', (tester) async {
+    await pumpPicker(
+      tester,
+      FakeEnforcementBridge(
+        apps: [
+          for (final name in ['Alpha', 'Beta', 'Gamma'])
+            InstalledApp(
+              packageName: 'com.${name.toLowerCase()}',
+              label: name,
+              versionCode: 1,
+            ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    AppListRow row(String name) =>
+        tester.widget(find.widgetWithText(AppListRow, name));
+    final before = {
+      for (final name in ['Alpha', 'Beta', 'Gamma']) name: row(name),
+    };
+
+    await tester.tap(find.text('Gamma'));
+    await tester.pumpAndSettle();
+
+    // Gamma moved above both.
+    expect(
+      tester.getTopLeft(find.text('Gamma')).dy,
+      lessThan(tester.getTopLeft(find.text('Alpha')).dy),
+    );
+    expect(row('Gamma'), isNot(same(before['Gamma'])));
+    expect(row('Alpha'), same(before['Alpha']));
+    expect(row('Beta'), same(before['Beta']));
+  });
+
   testWidgets('the header shows while the app list loads; rows hold its space',
       (tester) async {
     final bridge = FakeEnforcementBridge(

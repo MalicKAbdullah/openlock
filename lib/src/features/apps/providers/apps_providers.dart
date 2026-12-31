@@ -57,7 +57,7 @@ final appIconLoaderProvider = Provider<AppIconLoader>(
 /// What the app picker shows: the filtered, sorted rows and the counts in
 /// its header.
 final class AppListView {
-  const AppListView({
+  AppListView({
     required this.visible,
     required this.lockedCount,
     required this.total,
@@ -66,6 +66,11 @@ final class AppListView {
   final List<InstalledApp> visible;
   final int lockedCount;
   final int total;
+
+  /// Where each visible app is, by package name.
+  late final Map<String, int> indexOf = {
+    for (final (i, app) in visible.indexed) app.packageName: i,
+  };
 }
 
 /// [AppListView] for the current apps, locked set and query. Recomputed only
