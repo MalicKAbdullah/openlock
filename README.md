@@ -15,8 +15,8 @@ Keeps your private apps private. Lock any app with a PIN or fingerprint, keep it
 <table>
   <tr>
     <td width="33%"><img src="docs/pictures/1.webp" alt="OpenLock: Keep private apps private" width="100%"></td>
-    <td width="33%"><img src="docs/pictures/2.webp" alt="OpenLock: You choose what gets locked" width="100%"></td>
-    <td width="33%"><img src="docs/pictures/3.webp" alt="OpenLock: Hide what a message says" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/2.webp" alt="OpenLock: Lend your phone, not your life" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/3.webp" alt="OpenLock: You choose what gets locked" width="100%"></td>
   </tr>
 </table>
 
@@ -38,7 +38,7 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/pictures/4.webp" alt="OpenLock: Locks again when you leave" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/4.webp" alt="OpenLock: Hide what a message says" width="100%"></td>
     <td width="33%"><img src="docs/pictures/5.webp" alt="OpenLock: Fewer distractions at work" width="100%"></td>
     <td width="33%"><img src="docs/pictures/6.webp" alt="OpenLock: Know if someone tried to get in" width="100%"></td>
   </tr>
