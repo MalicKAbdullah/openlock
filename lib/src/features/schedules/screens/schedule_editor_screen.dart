@@ -26,6 +26,7 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
   int _start = 9 * 60;
   int _end = 17 * 60;
   Set<String> _packages = {};
+  bool _enabled = true;
   bool _initialized = false;
 
   @override
@@ -49,6 +50,7 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
       _start = existing.startMinutes;
       _end = existing.endMinutes;
       _packages = Set.of(existing.packages);
+      _enabled = existing.enabled;
     }
     _initialized = true;
   }
@@ -80,6 +82,7 @@ class _ScheduleEditorScreenState extends ConsumerState<ScheduleEditorScreen> {
       weekdays: _weekdays,
       startMinutes: _start,
       endMinutes: _end,
+      enabled: _enabled,
     );
     await ref.read(configControllerProvider.notifier).upsertSchedule(schedule);
     if (mounted) context.pop();

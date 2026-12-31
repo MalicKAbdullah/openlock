@@ -122,55 +122,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   }
 
   Future<bool> _promptPin(String prompt) async {
-    final controller = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        var error = false;
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) => AlertDialog(
-            title: const Text('Confirm your PIN'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(prompt),
-                const SizedBox(height: AppSpacing.md),
-                AppTextField(
-                  controller: controller,
-                  label: 'PIN',
-                  obscureText: true,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  errorText: error ? 'Wrong PIN' : null,
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  final ok = await ref
-                      .read(pinAuthServiceProvider)
-                      .verifyPin(controller.text);
-                  if (ok) {
-                    if (dialogContext.mounted) {
-                      Navigator.pop(dialogContext, true);
-                    }
-                  } else {
-                    setDialogState(() => error = true);
-                  }
-                },
-                child: const Text('Confirm'),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => _PinDialog(prompt: prompt),
     );
-    controller.dispose();
     return confirmed ?? false;
   }
 
@@ -508,4 +463,63 @@ class _UpdateTilesState extends ConsumerState<UpdateTiles> {
       ],
     );
   }
+}
+
+/// Asks for the PIN and pops true once it is right.
+class _PinDialog extends ConsumerStatefulWidget {
+  const _PinDialog({required this.prompt});
+
+  final String prompt;
+
+  @override
+  ConsumerState<_PinDialog> createState() => _PinDialogState();
+}
+
+class _PinDialogState extends ConsumerState<_PinDialog> {
+  final _controller = TextEditingController();
+  bool _wrong = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirm() async {
+    final right =
+        await ref.read(pinAuthServiceProvider).verifyPin(_controller.text);
+    if (!mounted) return;
+    if (right) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() => _wrong = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Confirm your PIN'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.prompt),
+            const SizedBox(height: AppSpacing.md),
+            AppTextField(
+              controller: _controller,
+              label: 'PIN',
+              obscureText: true,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              errorText: _wrong ? 'Wrong PIN' : null,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: _confirm, child: const Text('Confirm')),
+        ],
+      );
 }

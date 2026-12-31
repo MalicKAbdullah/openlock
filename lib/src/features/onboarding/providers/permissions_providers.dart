@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
+import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 
 /// Live snapshot of the special-access permissions the monitor service needs.
 /// Refreshed whenever the user returns from a system settings screen.
@@ -9,11 +10,20 @@ final class PermissionsController extends AsyncNotifier<PermissionStates> {
   Future<PermissionStates> build() =>
       ref.watch(enforcementBridgeProvider).getPermissionStates();
 
+  /// Reads the states again, and starts the monitor if it should be running:
+  /// Android can stop it, and the first app may be locked long after setup.
   Future<void> refresh() async {
     state = const AsyncLoading<PermissionStates>().copyWithPrevious(state);
-    state = await AsyncValue.guard(
-      () => ref.read(enforcementBridgeProvider).getPermissionStates(),
-    );
+    state = await AsyncValue.guard(() async {
+      final states = await _bridge.getPermissionStates();
+      final enforces =
+          ref.read(configControllerProvider).valueOrNull?.enforces ?? false;
+      if (!enforces || !states.canEnforce || states.serviceRunning) {
+        return states;
+      }
+      await _bridge.startService();
+      return _bridge.getPermissionStates();
+    });
   }
 
   IEnforcementBridge get _bridge => ref.read(enforcementBridgeProvider);

@@ -152,7 +152,9 @@ class GroupedRowItem extends StatelessWidget {
     final side = BorderSide(color: c.hairline);
     return Material(
       color: c.surface,
-      clipBehavior: Clip.antiAlias,
+      // Only a rounded row has corners to cut; a clip on every row would be
+      // redrawn for each of them on every scrolled frame.
+      clipBehavior: isFirst || isLast ? Clip.antiAlias : Clip.none,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: isFirst ? radius : Radius.zero,

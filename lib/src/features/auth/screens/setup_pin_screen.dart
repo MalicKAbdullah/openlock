@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/router/app_router.dart';
 import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
+import 'package:openlock/src/features/auth/widgets/new_pin_formatters.dart';
 
 /// First-run PIN creation: enter a 6+ digit PIN, confirm it, see a strength
 /// hint, then move on to the permissions checklist.
@@ -116,6 +117,7 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
                 monospace: true,
                 clearable: false,
                 controller: _pinController,
+                inputFormatters: newPinFormatters,
                 obscureText: _obscure,
                 keyboardType: TextInputType.number,
                 autofocus: true,
@@ -142,6 +144,7 @@ class _SetupPinScreenState extends ConsumerState<SetupPinScreen> {
                 monospace: true,
                 clearable: false,
                 controller: _confirmController,
+                inputFormatters: newPinFormatters,
                 obscureText: _obscure,
                 keyboardType: TextInputType.number,
                 errorText: _error,

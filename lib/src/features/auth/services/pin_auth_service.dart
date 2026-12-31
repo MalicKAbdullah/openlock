@@ -56,6 +56,9 @@ final class PinAuthService {
   final Clock _clock;
 
   static const int minPinLength = 6;
+
+  /// The most digits the keypads here and in LockScreen.kt take.
+  static const int maxPinLength = 12;
   static const int maxFreeAttempts = 5;
   static const Duration baseCooldown = Duration(seconds: 30);
   static const Duration maxCooldown = Duration(minutes: 15);

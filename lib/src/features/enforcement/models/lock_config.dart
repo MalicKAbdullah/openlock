@@ -65,6 +65,11 @@ final class LockConfig {
 
   static const LockConfig empty = LockConfig();
 
+  /// Whether there is anything for the monitor to do. BootReceiver starts it
+  /// on the same conditions.
+  bool get enforces =>
+      lockedPackages.isNotEmpty || schedules.isNotEmpty || lockNewApps;
+
   LockConfig copyWith({
     Set<String>? lockedPackages,
     bool? lockNewApps,

@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openlock/src/core/di.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/store_build.dart';
+import 'package:go_router/go_router.dart';
+import 'package:openlock/src/core/router/app_router.dart';
+import 'package:openlock/src/features/onboarding/providers/permissions_providers.dart';
 import 'package:openlock/src/core/widgets/screen_header.dart';
 import 'package:openlock/src/features/apps/providers/apps_providers.dart';
 import 'package:openlock/src/features/apps/widgets/app_icon.dart';
@@ -15,18 +18,25 @@ import 'package:openlock/src/features/enforcement/models/relock_policy.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 import 'package:openlock/src/features/intruder/providers/intruder_providers.dart';
 
-class AppPickerScreen extends ConsumerWidget {
+class AppPickerScreen extends ConsumerStatefulWidget {
   const AppPickerScreen({super.key});
+
+  @override
+  ConsumerState<AppPickerScreen> createState() => _AppPickerScreenState();
+}
+
+class _AppPickerScreenState extends ConsumerState<AppPickerScreen> {
+  /// Every lock change re-sorts the list, which asks for all visible rows
+  /// again. Flutter leaves a row alone only when it is handed the same widget.
+  final Expando<_AppTile> _tiles = Expando();
 
   /// Rows shown while the installed apps load; enough to fill the screen
   /// below the header.
   static const _skeletonRows = 8;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final list = ref.watch(appListProvider);
-    final config =
-        ref.watch(configControllerProvider).valueOrNull ?? LockConfig.empty;
     final view = list.valueOrNull;
     final rowCount = switch (list) {
       AsyncData(:final value) =>
@@ -50,19 +60,16 @@ class AppPickerScreen extends ConsumerWidget {
               ),
               // Header blocks first, then one lazily built row per app. The
               // header never waits for the app list; only the rows do.
-              itemCount: _headerCount + rowCount,
+              itemCount: _header.length + rowCount,
+              // Locking an app moves it to the top. Its row moves with it, so
+              // the rows it passes keep their icons and switches.
+              findChildIndexCallback: (key) {
+                final i = view?.indexOf[(key as ValueKey<String>).value];
+                return i == null ? null : _header.length + i;
+              },
               itemBuilder: (context, index) {
-                if (index < _headerCount) {
-                  return _header(
-                    context,
-                    ref,
-                    index,
-                    config: config,
-                    total: view?.total,
-                    lockedCount: view?.lockedCount,
-                  );
-                }
-                final i = index - _headerCount;
+                if (index < _header.length) return _header[index];
+                final i = index - _header.length;
                 if (list.hasError) {
                   return const AppEmptyState(
                     compact: true,
@@ -89,13 +96,10 @@ class AppPickerScreen extends ConsumerWidget {
                 }
                 final app = view.visible[i];
                 return GroupedRowItem(
+                  key: ValueKey(app.packageName),
                   isFirst: i == 0,
                   isLast: i == view.visible.length - 1,
-                  child: _AppTile(
-                    app: app,
-                    config: config,
-                    onToggle: () => _toggle(context, ref, app, config),
-                  ),
+                  child: _tiles[app] ??= _AppTile(app: app),
                 );
               },
             ),
@@ -105,137 +109,146 @@ class AppPickerScreen extends ConsumerWidget {
     );
   }
 
-  static const _headerCount = 5;
+  /// The blocks above the apps. Each watches only what it shows, so locking
+  /// an app leaves the others alone.
+  static const List<Widget> _header = [
+    ScreenHeader(eyebrow: 'Protection', title: 'OpenLock'),
+    Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!kStoreBuild) _UpdateBannerCard(),
+        HomeStarCard(),
+        _ProtectionOffBanner(),
+        _ProtectionHero(),
+      ],
+    ),
+    Padding(
+      padding: EdgeInsets.only(top: AppSpacing.smd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _LockNewAppsTile(),
+          SizedBox(height: AppSpacing.smd),
+          _ShowSystemAppsTile(),
+        ],
+      ),
+    ),
+    _AppSearch(),
+    _LockedCount(),
+  ];
+}
 
-  /// Locking an app that could lock the user out of the phone asks first;
-  /// unlocking never does.
-  Future<void> _toggle(
-    BuildContext context,
-    WidgetRef ref,
-    InstalledApp app,
-    LockConfig config,
-  ) async {
-    final risk = app.lockoutRisk;
-    if (risk != null && !config.lockedPackages.contains(app.packageName)) {
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: Text('Lock ${app.label}?'),
-          content: Text(
-            '${risk.description} Locking it can lock you out of your phone: '
-            'the lock screen would appear every time you use it.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Lock anyway'),
-            ),
-          ],
+class _AppSearch extends ConsumerWidget {
+  const _AppSearch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLead('Apps'),
+        AppSearchField(
+          hint: 'Search apps',
+          onChanged: (value) =>
+              ref.read(appSearchQueryProvider.notifier).state = value,
         ),
-      );
-      if (confirmed != true) return;
-    }
-    await ref
-        .read(configControllerProvider.notifier)
-        .toggleApp(app.packageName);
+      ],
+    );
   }
+}
 
-  Widget _header(
-    BuildContext context,
-    WidgetRef ref,
-    int index, {
-    required LockConfig config,
-    required int? total,
-    required int? lockedCount,
-  }) {
-    switch (index) {
-      case 0:
-        return const ScreenHeader(eyebrow: 'Protection', title: 'OpenLock');
-      case 1:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!kStoreBuild) const _UpdateBannerCard(),
-            const HomeStarCard(),
-            _ProtectionHero(
-              config: config,
-              lockedCount: lockedCount,
-              total: total,
-            ),
-          ],
-        );
-      case 2:
-        return Padding(
-          padding: const EdgeInsets.only(top: AppSpacing.smd),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _LockNewAppsTile(config: config),
-              const SizedBox(height: AppSpacing.smd),
-              const _ShowSystemAppsTile(),
-            ],
-          ),
-        );
-      case 3:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SectionLead('Apps'),
-            AppSearchField(
-              hint: 'Search apps',
-              onChanged: (value) =>
-                  ref.read(appSearchQueryProvider.notifier).state = value,
-            ),
-          ],
-        );
-      default:
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xs,
-            AppSpacing.md,
-            AppSpacing.xs,
-            AppSpacing.sm,
-          ),
-          child: Text(
-            lockedCount == null ? '' : '$lockedCount locked',
-            style: AppTextStyles.label.copyWith(
-              color: SuiteColors.of(context).textSecondary,
-            ),
-          ),
-        );
+class _LockedCount extends ConsumerWidget {
+  const _LockedCount();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(
+      appListProvider.select((list) => list.valueOrNull?.lockedCount),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.sm,
+      ),
+      child: Text(
+        count == null ? '' : '$count locked',
+        style: AppTextStyles.label.copyWith(
+          color: SuiteColors.of(context).textSecondary,
+        ),
+      ),
+    );
+  }
+}
+
+/// Whether the monitor is running and able to lock; null until known.
+final _guardingProvider = Provider.autoDispose<bool?>((ref) {
+  final states = ref.watch(permissionsControllerProvider);
+  if (states.hasError) return false;
+  return states.valueOrNull?.protectionActive;
+});
+
+/// Says that locked apps open freely, and leads to what is missing.
+class _ProtectionOffBanner extends ConsumerWidget {
+  const _ProtectionOffBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enforces = ref.watch(
+      configControllerProvider.select((c) => c.valueOrNull?.enforces ?? false),
+    );
+    if (!enforces || ref.watch(_guardingProvider) != false) {
+      return const SizedBox.shrink();
     }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.smd),
+      child: AppBanner(
+        kind: BannerKind.warning,
+        icon: Icons.gpp_maybe_rounded,
+        title: 'Your apps are not locked',
+        message: 'Protection is off. Tap to turn it on.',
+        onTap: () => context.push(AppRoutes.permissions),
+      ),
+    );
   }
 }
 
 /// The dashboard hero: how many apps are guarded, with schedules, intruder
 /// events and the relock rule that explain the protection beneath it.
 class _ProtectionHero extends ConsumerWidget {
-  const _ProtectionHero({
-    required this.config,
-    required this.lockedCount,
-    required this.total,
-  });
-
-  final LockConfig config;
-
-  /// Null until the installed apps have loaded.
-  final int? lockedCount;
-  final int? total;
+  const _ProtectionHero();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final config =
+        ref.watch(configControllerProvider).valueOrNull ?? LockConfig.empty;
+    // Both null until the installed apps have loaded.
+    final (lockedCount, total) = ref.watch(
+      appListProvider.select(
+        (list) => (list.valueOrNull?.lockedCount, list.valueOrNull?.total),
+      ),
+    );
     final c = SuiteColors.of(context);
     final intruders = ref.watch(intruderControllerProvider).valueOrNull;
     final activeSchedules = config.schedules.where((s) => s.enabled).length;
     // Until the app list arrives, the configured set is the best answer.
-    final guarded = (lockedCount ?? config.lockedPackages.length) > 0;
+    final anyLocked = (lockedCount ?? config.lockedPackages.length) > 0;
+    final guarding = ref.watch(_guardingProvider);
     return HeroMetricCard(
       label: 'Protected apps',
-      trailing: _GuardPill(guarded: guarded),
+      trailing: switch ((anyLocked, guarding)) {
+        (false, _) =>
+          _GuardPill(label: 'Nothing locked', color: c.textSecondary),
+        (true, true) => _GuardPill(
+            label: 'Guarding',
+            color: c.positive,
+            background: c.positiveContainer,
+            locked: true,
+          ),
+        (true, false) => _GuardPill(label: 'Not guarding', color: c.negative),
+        (true, null) => null,
+      },
       value: ValueText(
         lockedCount == null ? '-' : '$lockedCount',
         style: AppTextStyles.hero.copyWith(color: c.textPrimary),
@@ -264,16 +277,24 @@ class _ProtectionHero extends ConsumerWidget {
 }
 
 class _GuardPill extends StatelessWidget {
-  const _GuardPill({required this.guarded});
-  final bool guarded;
+  const _GuardPill({
+    required this.label,
+    required this.color,
+    this.background,
+    this.locked = false,
+  });
+
+  final String label;
+  final Color color;
+  final Color? background;
+  final bool locked;
 
   @override
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
-    final color = guarded ? c.positive : c.textSecondary;
     return DecoratedBox(
       decoration: ShapeDecoration(
-        color: guarded ? c.positiveContainer : c.surfaceAlt,
+        color: background ?? c.surfaceAlt,
         shape: const StadiumBorder(),
       ),
       child: Padding(
@@ -282,13 +303,13 @@ class _GuardPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              guarded ? Icons.lock_rounded : Icons.lock_open_rounded,
+              locked ? Icons.lock_rounded : Icons.lock_open_rounded,
               size: 16,
               color: color,
             ),
             const SizedBox(width: 6),
             Text(
-              guarded ? 'Guarding' : 'Nothing locked',
+              label,
               style: AppTextStyles.labelStrong.copyWith(color: color),
             ),
           ],
@@ -299,12 +320,15 @@ class _GuardPill extends StatelessWidget {
 }
 
 class _LockNewAppsTile extends ConsumerWidget {
-  const _LockNewAppsTile({required this.config});
-
-  final LockConfig config;
+  const _LockNewAppsTile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final locksNewApps = ref.watch(
+      configControllerProvider.select(
+        (config) => (config.valueOrNull ?? LockConfig.empty).lockNewApps,
+      ),
+    );
     void set(bool value) =>
         ref.read(configControllerProvider.notifier).setLockNewApps(value);
     return RowGroup(
@@ -313,8 +337,8 @@ class _LockNewAppsTile extends ConsumerWidget {
           leading: const IconBadge(icon: Icons.new_releases_outlined),
           title: 'Lock newly installed apps',
           subtitle: 'Guard apps you install later',
-          trailing: Switch(value: config.lockNewApps, onChanged: set),
-          onTap: () => set(!config.lockNewApps),
+          trailing: Switch(value: locksNewApps, onChanged: set),
+          onTap: () => set(!locksNewApps),
         ),
       ],
     );
@@ -344,29 +368,68 @@ class _ShowSystemAppsTile extends ConsumerWidget {
 }
 
 class _AppTile extends ConsumerWidget {
-  const _AppTile({
-    required this.app,
-    required this.config,
-    required this.onToggle,
-  });
+  const _AppTile({required this.app});
 
   final InstalledApp app;
-  final LockConfig config;
-  final VoidCallback onToggle;
+
+  /// Locking an app that could lock the user out of the phone asks first;
+  /// unlocking never does.
+  Future<void> _toggle(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool locked,
+  }) async {
+    final risk = app.lockoutRisk;
+    if (risk != null && !locked) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Lock ${app.label}?'),
+          content: Text(
+            '${risk.description} Locking it can lock you out of your phone: '
+            'the lock screen would appear every time you use it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Lock anyway'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await ref
+        .read(configControllerProvider.notifier)
+        .toggleApp(app.packageName);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = SuiteColors.of(context);
-    final locked = config.lockedPackages.contains(app.packageName);
+    final (locked, hidesNotifications) = ref.watch(
+      configControllerProvider.select((state) {
+        final config = state.valueOrNull ?? LockConfig.empty;
+        return (
+          config.lockedPackages.contains(app.packageName),
+          config.hidesNotificationsFor(app.packageName),
+        );
+      }),
+    );
+    void toggle() => _toggle(context, ref, locked: locked);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppListRow(
-          onTap: onToggle,
+          onTap: toggle,
           leading: AppIcon(app: app),
           title: app.label,
           subtitle: app.packageName,
-          trailing: Switch(value: locked, onChanged: (_) => onToggle()),
+          trailing: Switch(value: locked, onChanged: (_) => toggle()),
         ),
         // Per-app notification-hiding override, only meaningful once the app is
         // locked. Reflects the effective choice (override, else the global
@@ -400,7 +463,7 @@ class _AppTile extends ConsumerWidget {
                 ),
                 const SizedBox(width: AppSpacing.smd),
                 Switch(
-                  value: config.hidesNotificationsFor(app.packageName),
+                  value: hidesNotifications,
                   onChanged: (value) => ref
                       .read(configControllerProvider.notifier)
                       .setNotificationOverride(app.packageName, value),
