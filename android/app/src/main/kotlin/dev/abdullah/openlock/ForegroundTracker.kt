@@ -14,7 +14,10 @@ package dev.abdullah.openlock
  * without pausing). The tracker can so report an app that has already gone,
  * but never misses one that is resumed. An over-count ends when the screen
  * turns off, which pauses every activity; each one that returns is resumed
- * again afterwards.
+ * again afterwards. It also ends when a home screen, told by [isHome], is
+ * resumed: a full-screen activity is paused before that, so one whose stop left
+ * it unclear is gone. One that is known to be resumed, such as a pop-up window
+ * over the home screen, stays.
  *
  * Counts are not idempotent, so every event is applied exactly once: each
  * [refresh] queries from the newest stamp applied and skips the events already
@@ -24,7 +27,7 @@ package dev.abdullah.openlock
  * changed. Finding the newest applied events at their stamp shows that none
  * moved; otherwise the state is rebuilt from the events since boot.
  */
-class ForegroundTracker {
+class ForegroundTracker(private val isHome: (packageName: String) -> Boolean) {
 
     data class Event(
         val time: Long,
@@ -36,6 +39,9 @@ class ForegroundTracker {
     private class Instances(var resumed: Int = 0, var paused: Int = 0) {
         /** Paused and not stopped since: no longer resumed, but still in view. */
         var pausedInView = false
+
+        /** The last stop may have been of an instance counted as resumed. */
+        var unclear = false
     }
 
     private val activities = HashMap<String, Instances>()
@@ -72,6 +78,7 @@ class ForegroundTracker {
             ACTIVITY_RESUMED -> activities.getOrPut(activity) { Instances() }.apply {
                 resumed++
                 pausedInView = false
+                endUnclearOverHome()
             }
             ACTIVITY_PAUSED -> {
                 val it = activities[activity] ?: return
@@ -81,11 +88,32 @@ class ForegroundTracker {
             }
             ACTIVITY_STOPPED -> {
                 val it = activities[activity] ?: return
-                if (it.paused > 0) it.paused-- else if (it.resumed > 0) it.resumed--
+                if (it.paused > 0) {
+                    it.paused--
+                    it.unclear = it.resumed > 0
+                } else if (it.resumed > 0) {
+                    it.resumed--
+                }
                 it.pausedInView = false
                 if (it.resumed == 0 && it.paused == 0) activities.remove(activity)
+                endUnclearOverHome()
             }
             SCREEN_NON_INTERACTIVE -> activities.clear()
+        }
+    }
+
+    private fun endUnclearOverHome() {
+        val atHome = activities.any { (activity, instances) ->
+            instances.resumed > 0 && !instances.unclear && isHome(activity.substringBefore('/'))
+        }
+        if (!atHome) return
+        activities.values.removeAll { it.unclear && !it.pausedInView }
+        for (instances in activities.values) {
+            if (instances.unclear) {
+                instances.resumed = 0
+                instances.paused = 1
+                instances.unclear = false
+            }
         }
     }
 
@@ -113,6 +141,19 @@ class ForegroundTracker {
         }
         return packages
     }
+
+    /** The classes of [packageName]'s activities still in view. */
+    fun visibleClasses(packageName: String): Set<String> =
+        classes(packageName) { it.resumed > 0 || it.pausedInView }
+
+    /** The classes of [packageName]'s resumed activities. */
+    fun resumedClasses(packageName: String): Set<String> =
+        classes(packageName) { it.resumed > 0 }
+
+    private fun classes(packageName: String, include: (Instances) -> Boolean): Set<String> =
+        activities.entries
+            .filter { it.key.substringBefore('/') == packageName && include(it.value) }
+            .mapTo(HashSet()) { it.key.substringAfter('/') }
 
     companion object {
         // UsageEvents.Event types, as plain ints so the tracker runs in JVM tests.

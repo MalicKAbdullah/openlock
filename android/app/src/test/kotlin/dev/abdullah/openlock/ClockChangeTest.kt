@@ -8,7 +8,7 @@ import org.junit.Test
 class ClockChangeTest {
 
     private val store = FakeUsageStore()
-    private val tracker = ForegroundTracker()
+    private val tracker = ForegroundTracker(isHome = { false })
     private val relock = RelockState { store.elapsed }
 
     /** The service's poll. */

@@ -82,6 +82,59 @@ object LockLogic {
         }
     }
 
+    /** Whether the monitor has anything to enforce. */
+    fun hasWork(locked: Int, schedules: Int, lockNewApps: Boolean, lending: Boolean): Boolean =
+        lending || locked > 0 || schedules > 0 || lockNewApps
+
+    /**
+     * Whether [packageName], showing the activities [showing], needs the lock
+     * while the phone is lent, whatever the locked set and schedules say: it
+     * does unless it is [chosen] or essential.
+     */
+    fun needsLockWhileLent(
+        packageName: String,
+        showing: Set<String>,
+        chosen: Set<String>,
+        essentials: Essentials,
+        callInProgress: Boolean,
+    ): Boolean {
+        if (packageName in chosen || packageName in essentials.apps) return false
+        if (callInProgress && packageName in essentials.callApps) return false
+        return showing.isEmpty() || showing.any {
+            val activity = "$packageName/$it"
+            activity !in essentials.permissionScreens && activity !in essentials.emergencyScreens
+        }
+    }
+
+    /** While lent, an unlocked app locks on leaving, whatever the setting. */
+    fun relockMode(lent: Boolean, configured: String): String =
+        if (lent) "immediately" else configured
+
+    /**
+     * The apps the user has not left, for relocking while lent. A paused app
+     * still in view counts, except beside a home screen: there it is in
+     * picture-in-picture or on its way out.
+     */
+    fun inViewWhileLent(resumed: Set<String>, visible: Set<String>, homes: Set<String>): Set<String> =
+        if (resumed.any { it in homes }) resumed else visible
+
+    /**
+     * The apps the lock has to judge while lent: every one in view, so that
+     * picture-in-picture and an unfocused split-screen pane, both paused, are
+     * judged too. The lock fills the display, so while a call or emergency
+     * screen is in front only resumed apps are judged.
+     */
+    fun onScreenWhileLent(resumed: Set<String>, visible: Set<String>, urgentScreen: Boolean): Set<String> =
+        if (urgentScreen) resumed else visible
+
+    /** Whether Lend mode hides the notifications of [packageName]. */
+    fun hidesNotificationsWhileLent(packageName: String, chosen: Set<String>, essentials: Essentials): Boolean =
+        packageName !in chosen && packageName !in essentials.apps
+
+    /** The home screens among the packages [declaring] one. */
+    fun homeScreens(declaring: Set<String>, settings: String?): Set<String> =
+        declaring.filterTo(HashSet()) { it != settings }
+
     /**
      * The app the lock must be up for, or null for no lock.
      *

@@ -1,7 +1,5 @@
 package dev.abdullah.openlock
 
-import android.app.Activity
-import android.app.AppOpsManager
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
@@ -16,10 +14,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import androidx.activity.ComponentActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -40,7 +38,7 @@ import java.util.concurrent.Executors
  * main thread so they never hold up a Flutter frame; replies are posted back
  * to the main thread, where MethodChannel results must be delivered.
  */
-class EnforcementPlugin(private val activity: Activity) :
+class EnforcementPlugin(private val activity: ComponentActivity) :
     MethodChannel.MethodCallHandler {
 
     private var channel: MethodChannel? = null
@@ -56,6 +54,8 @@ class EnforcementPlugin(private val activity: Activity) :
         mainHandler.post { channel?.invokeMethod("intrudersChanged", null) }
     }
 
+    private val visit = OwnerVisit(activity) { channel?.invokeMethod("left", null) }
+
     /** App list and icon rendering; independent requests, so two workers. */
     private val appsExecutor: ExecutorService = Executors.newFixedThreadPool(2)
 
@@ -63,6 +63,7 @@ class EnforcementPlugin(private val activity: Activity) :
         channel = MethodChannel(messenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        activity.lifecycle.addObserver(visit)
         NewApps.listeners += onNewApps
         storeExecutor.execute { store.intruderListeners += onIntruder }
     }
@@ -355,13 +356,14 @@ class EnforcementPlugin(private val activity: Activity) :
     // --- Permissions --------------------------------------------------------
 
     private fun permissionStates(): Map<String, Any?> = mapOf(
-        "usageAccess" to hasUsageAccess(),
+        "usageAccess" to LendMode.hasUsageAccess(activity),
         "overlay" to hasOverlay(),
         "notifications" to hasNotifications(),
         "notificationAccess" to hasNotificationAccess(),
         "screenGuardAccess" to hasScreenGuardAccess(),
         "batteryExempt" to isBatteryExempt(),
         "serviceRunning" to OpenLockMonitorService.state.isRunning,
+        "lending" to (LendMode.lentApps(store) != null),
     )
 
     /** Whether OpenLock holds notification-listener access (required to hide
@@ -384,29 +386,6 @@ class EnforcementPlugin(private val activity: Activity) :
         ) ?: return false
         val me = ComponentName(activity, OpenLockGuardAccessibilityService::class.java)
         return flat.split(':').any { ComponentName.unflattenFromString(it) == me }
-    }
-
-    private fun hasUsageAccess(): Boolean {
-        return try {
-            val appOps = activity.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                appOps.unsafeCheckOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    activity.packageName,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                appOps.checkOpNoThrow(
-                    AppOpsManager.OPSTR_GET_USAGE_STATS,
-                    Process.myUid(),
-                    activity.packageName,
-                )
-            }
-            mode == AppOpsManager.MODE_ALLOWED
-        } catch (e: Exception) {
-            false
-        }
     }
 
     private fun hasOverlay(): Boolean = Settings.canDrawOverlays(activity)
@@ -464,6 +443,10 @@ class EnforcementPlugin(private val activity: Activity) :
     }
 
     private fun stopService(result: MethodChannel.Result) {
+        if (LendMode.lentApps(store) != null) {
+            result.error("lend_mode_on", "The monitor runs while Lend mode is on", null)
+            return
+        }
         activity.stopService(Intent(activity, OpenLockMonitorService::class.java))
         LockSession.relock.forgetUnlocks()
         OpenLockMonitorService.state.whenRunning(false) { result.success(null) }
@@ -510,10 +493,11 @@ class EnforcementPlugin(private val activity: Activity) :
 
     /**
      * Only the unlocked app asks for these screens, so the owner is not asked
-     * for the PIN again on the Settings page it sent them to.
+     * for the PIN again on the Settings page it sent them to, nor on return.
      */
     private fun admitOwnerToSettings() {
         LockSession.relock.unlocked(UninstallGuard.SETTINGS_PACKAGE)
+        visit.sentToSystemScreen()
     }
 
     companion object {

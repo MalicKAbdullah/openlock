@@ -11,10 +11,14 @@ import io.flutter.embedding.engine.FlutterEngine
 class MainActivity : FlutterFragmentActivity() {
 
     private var enforcementPlugin: EnforcementPlugin? = null
+    private var lendPlugin: LendPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         enforcementPlugin = EnforcementPlugin(this).also {
+            it.register(flutterEngine.dartExecutor.binaryMessenger)
+        }
+        lendPlugin = LendPlugin(this).also {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
     }
@@ -22,6 +26,8 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         enforcementPlugin?.dispose()
         enforcementPlugin = null
+        lendPlugin?.dispose()
+        lendPlugin = null
         super.onDestroy()
     }
 }

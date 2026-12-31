@@ -30,6 +30,15 @@ With "Lock newly installed apps" on, OpenLock compares the installed apps with t
 - Turning the option on covers apps installed from then on.
 - Work profile apps are not covered: OpenLock sees only the profile it is installed in.
 
+## Lend mode
+
+While the phone is lent, only the apps you chose open. Every other app asks for the PIN or fingerprint, and locks again when it is left. Notifications of apps you did not choose are hidden, if notification access is granted.
+
+- What a phone cannot be used without stays open, as Android reports it: the home screen, the system's own screens, the keyboard, permission prompts, and the screens for calls and emergencies. Settings, app stores, the installer and file and photo pickers are locked.
+- You end it by unlocking OpenLock and tapping End lending.
+- The quick settings button starts it with the apps you chose last, also from the phone's lock screen.
+- It stays on through a restart and an app update, and is not part of a backup.
+
 ## Uninstall protection
 
 An app lock is only as good as its resistance to being switched off. OpenLock offers an optional Prevent uninstall toggle (Settings → Security) built on Android's device administrator API:

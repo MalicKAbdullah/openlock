@@ -77,6 +77,8 @@ class OpenLockMonitorService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             // An update removes and adds the same app; neither is an install.
             if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) {
+                EssentialApps.invalidate()
+                LendMode.engine(context)?.reconcile()
                 NewApps.reconcileInBackground(context)
             }
         }
@@ -85,12 +87,15 @@ class OpenLockMonitorService : Service() {
     /** A store that could not be read may be readable again. */
     private fun reopenStore() {
         if (!store.isReadable && store.open()) NewApps.reconcileInBackground(this)
+        // Installs and default apps can have changed unseen.
+        EssentialApps.invalidate()
+        LendMode.engine(this)?.reconcile()
     }
 
     /** What the notification on screen says. */
     private var notified = Protection.GUARDING
 
-    private enum class Protection { GUARDING, UNREADABLE, CANNOT_LOCK }
+    private enum class Protection { GUARDING, LENDING, UNREADABLE, CANNOT_LOCK }
 
     /** Whether locked apps can be locked. */
     private fun protection(): Protection {
@@ -99,10 +104,11 @@ class OpenLockMonitorService : Service() {
             accessibilityHost = OpenLockGuardAccessibilityService.connected != null,
             overlayAllowed = Settings.canDrawOverlays(this),
         )
-        return if (window != null || LockLogic.activityStartsWithoutAWindow(Build.VERSION.SDK_INT)) {
-            Protection.GUARDING
-        } else {
-            Protection.CANNOT_LOCK
+        return when {
+            window == null && !LockLogic.activityStartsWithoutAWindow(Build.VERSION.SDK_INT) ->
+                Protection.CANNOT_LOCK
+            LendMode.lentApps(store) != null -> Protection.LENDING
+            else -> Protection.GUARDING
         }
     }
 
@@ -125,7 +131,7 @@ class OpenLockMonitorService : Service() {
         super.onCreate()
         store = ConfigStore.get(this)
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        tracker = ForegroundTracker()
+        tracker = ForegroundTracker(isHome = { it in EssentialApps.of(this).homes })
         overlay = LockOverlay(this)
         LockSession.unlockListeners += onUnlocked
         registerReceiver(
@@ -147,6 +153,7 @@ class OpenLockMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         store.open()
+        LendMode.engine(this)?.reconcile()
         startForeground(NOTIFICATION_ID, buildNotification())
         NewApps.reconcileInBackground(this)
         sealIntruderPhotosInBackground()
@@ -182,12 +189,22 @@ class OpenLockMonitorService : Service() {
 
     private fun tick() {
         val current = refreshForeground()
-        foregroundPackages = current
+        val visible = tracker.visiblePackages()
+        val lent = LendMode.lentApps(store) != null
+        foregroundPackages = if (lent) {
+            LockLogic.onScreenWhileLent(current, visible, urgentScreenIn(current))
+        } else {
+            current
+        }
 
         // Track departures from the screen for the relock policy. An app
         // leaves when it goes out of view, not when it is paused: the lock
         // pauses every app beneath it without the user leaving any of them.
-        val inView = tracker.visiblePackages()
+        val inView = if (lent) {
+            LockLogic.inViewWhileLent(current, visible, EssentialApps.of(this).homes)
+        } else {
+            visible
+        }
         for (pkg in lastInView) {
             if (pkg in inView) continue
             LockSession.relock.left(pkg)
@@ -212,6 +229,16 @@ class OpenLockMonitorService : Service() {
         }
     }
 
+    /** Whether a call or emergency screen is in front. */
+    private fun urgentScreenIn(resumed: Set<String>): Boolean {
+        val essentials = EssentialApps.of(this)
+        val calling = EssentialApps.callInProgress(this)
+        return resumed.any { pkg ->
+            (calling && pkg in essentials.callApps) ||
+                tracker.resumedClasses(pkg).any { "$pkg/$it" in essentials.emergencyScreens }
+        }
+    }
+
     /**
      * Puts the lock overlay where [LockLogic.lockTarget] says. Level-
      * triggered: it runs on every poll against every app on screen, so no
@@ -233,6 +260,8 @@ class OpenLockMonitorService : Service() {
         // No PIN configured yet → nothing to enforce.
         if (store.pinHash() == null) return false
 
+        val lentTo = LendMode.lentApps(store)
+
         // Uninstall protection: guard the OS screens about OpenLock itself
         // (App info, permission and access pages, uninstall dialog), as read
         // by OpenLockGuardAccessibilityService. Checked before the locked set
@@ -243,11 +272,25 @@ class OpenLockMonitorService : Service() {
             return LockSession.relock.isLocked(pkg, "immediately", 0)
         }
 
-        val locked = store.lockedPackages().contains(pkg) ||
-            LockLogic.scheduledLockedPackages(store.schedules(), Calendar.getInstance())
-                .contains(pkg)
+        val locked = if (lentTo != null) {
+            LockLogic.needsLockWhileLent(
+                packageName = pkg,
+                showing = tracker.visibleClasses(pkg),
+                chosen = lentTo,
+                essentials = EssentialApps.of(this),
+                callInProgress = EssentialApps.callInProgress(this),
+            )
+        } else {
+            store.lockedPackages().contains(pkg) ||
+                LockLogic.scheduledLockedPackages(store.schedules(), Calendar.getInstance())
+                    .contains(pkg)
+        }
         return locked &&
-            LockSession.relock.isLocked(pkg, store.relockMode(), store.relockTimeoutMinutes())
+            LockSession.relock.isLocked(
+                pkg,
+                LockLogic.relockMode(lentTo != null, store.relockMode()),
+                store.relockTimeoutMinutes(),
+            )
     }
 
     /** Feeds the lifecycle events since the last poll to [tracker]; returns the apps on screen. */
@@ -312,6 +355,8 @@ class OpenLockMonitorService : Service() {
         val (title, text) = when (notified) {
             Protection.GUARDING ->
                 "OpenLock is protecting your apps" to "Locked apps stay behind your PIN."
+            Protection.LENDING ->
+                "Lend mode is on" to "Other apps ask for your PIN. Tap to open OpenLock."
             Protection.UNREADABLE ->
                 "Your apps are not locked" to
                     "OpenLock can't read its lock settings. Open it to fix this."

@@ -15,8 +15,8 @@ Keeps your private apps private. Lock any app with a PIN or fingerprint, keep it
 <table>
   <tr>
     <td width="33%"><img src="docs/pictures/1.webp" alt="OpenLock: Keep private apps private" width="100%"></td>
-    <td width="33%"><img src="docs/pictures/2.webp" alt="OpenLock: You choose what gets locked" width="100%"></td>
-    <td width="33%"><img src="docs/pictures/3.webp" alt="OpenLock: Hide what a message says" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/2.webp" alt="OpenLock: Lend your phone, not your life" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/3.webp" alt="OpenLock: You choose what gets locked" width="100%"></td>
   </tr>
 </table>
 
@@ -25,6 +25,7 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 ## Features
 
 - **PIN or fingerprint**: lock any installed app, picked from a searchable list.
+- **Lend mode**: hand over your phone with only the apps you choose open. Everything else asks for your PIN until you end it with your PIN or fingerprint. Start it in OpenLock or with its quick settings button.
 - **New apps**: lock newly installed apps automatically.
 - **Relock timing**: lock again when you leave, after 1, 5, 15 or 30 minutes, or when the screen turns off.
 - **Schedules**: lock chosen apps during set hours and weekdays, including overnight.
@@ -37,7 +38,7 @@ OpenLock is a free, open-source app lock for Android. When someone borrows your 
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/pictures/4.webp" alt="OpenLock: Locks again when you leave" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/4.webp" alt="OpenLock: Hide what a message says" width="100%"></td>
     <td width="33%"><img src="docs/pictures/5.webp" alt="OpenLock: Fewer distractions at work" width="100%"></td>
     <td width="33%"><img src="docs/pictures/6.webp" alt="OpenLock: Know if someone tried to get in" width="100%"></td>
   </tr>
@@ -79,7 +80,7 @@ There are no accounts, ads, analytics or crash reporting.
 | Install packages | Hand a downloaded update to Android's installer | Used only when you update |
 | Biometrics | Unlock with a fingerprint | Yes |
 | Accessibility service | Guard the OpenLock uninstall screens and keep the lock above system screens | Yes |
-| Notification access | Hide the notification text of locked apps | Yes |
+| Notification access | Hide the notification text of locked apps, and notifications of other apps in Lend mode | Yes |
 | Device administrator | Block uninstall. It cannot wipe or lock the phone | Yes |
 | Camera | Intruder photos | Yes |
 | Ignore battery optimisation | Stop the phone from closing the lock | Yes |

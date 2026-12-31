@@ -11,8 +11,10 @@ import 'package:openlock/src/core/interfaces/biometric_auth.dart';
 import 'package:openlock/src/core/interfaces/config_file_store.dart';
 import 'package:openlock/src/core/interfaces/enforcement_bridge.dart';
 import 'package:openlock/src/core/interfaces/key_derivation.dart';
+import 'package:openlock/src/core/interfaces/lend_bridge.dart';
 import 'package:openlock/src/core/store_build.dart';
 import 'package:openlock/src/core/services/method_channel_enforcement_bridge.dart';
+import 'package:openlock/src/core/services/method_channel_lend_bridge.dart';
 import 'package:openlock/src/features/auth/services/biometric_service.dart';
 import 'package:openlock/src/features/auth/services/pin_auth_service.dart';
 import 'package:openlock/src/features/auth/services/pin_hasher.dart';
@@ -51,6 +53,10 @@ final configFileStoreProvider = Provider<IConfigFileStore>(
 
 final enforcementBridgeProvider = Provider<IEnforcementBridge>(
   (_) => MethodChannelEnforcementBridge(),
+);
+
+final lendBridgeProvider = Provider<ILendBridge>(
+  (_) => MethodChannelLendBridge(),
 );
 
 final biometricAuthProvider = Provider<IBiometricAuth>(

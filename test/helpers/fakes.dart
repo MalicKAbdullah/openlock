@@ -83,11 +83,17 @@ final class FakeBiometricAuth implements IBiometricAuth {
   bool available;
   bool willSucceed;
 
+  /// How often [authenticate] was asked.
+  int prompts = 0;
+
   @override
   Future<bool> isAvailable() async => available;
 
   @override
-  Future<bool> authenticate({required String reason}) async => willSucceed;
+  Future<bool> authenticate({required String reason}) async {
+    prompts++;
+    return willSucceed;
+  }
 
   @override
   Future<bool> confirmDeviceOwner({required String reason}) async =>
@@ -125,6 +131,14 @@ final class FakeEnforcementBridge implements IEnforcementBridge {
   bool deviceAdminActive = false;
   bool deviceAdminRequested = false;
   bool deviceAdminDeactivated = false;
+
+  final StreamController<void> _left = StreamController.broadcast();
+
+  /// The owner leaving OpenLock.
+  void leave() => _left.add(null);
+
+  @override
+  Stream<void> get left => _left.stream;
 
   final StreamController<void> _newAppLocks = StreamController.broadcast();
 

@@ -16,6 +16,7 @@ import 'package:openlock/src/features/apps/providers/apps_providers.dart';
 import 'package:openlock/src/features/auth/providers/auth_providers.dart';
 import 'package:openlock/src/features/enforcement/providers/config_providers.dart';
 import 'package:openlock/src/features/intruder/providers/intruder_providers.dart';
+import 'package:openlock/src/features/lend/providers/lend_providers.dart';
 import 'package:openlock/src/features/stores/open_secure_storage.dart';
 import 'package:openlock/src/features/stores/stores_unreadable_app.dart';
 
@@ -59,9 +60,14 @@ Future<void> _start(IEnforcementBridge bridge) async {
     ],
   );
   // The first frame is already the right gate (unlock, setup or intro), and
-  // the unlock screen knows whether to prompt for a fingerprint and whether
-  // to shuffle the keypad.
-  await container.read(sessionProvider.notifier).resolved;
+  // the unlock screen knows whether to prompt for a fingerprint, with which
+  // prompt while the phone is lent, and whether to shuffle the keypad. Reading
+  // Lend mode here also listens from launch for it starting from quick
+  // settings.
+  await (
+    container.read(sessionProvider.notifier).resolved,
+    container.read(lendControllerProvider.notifier).settled,
+  ).wait;
   PerfLog.mark('secure storage ready');
 
   runApp(

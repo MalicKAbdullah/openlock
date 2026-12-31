@@ -9,7 +9,7 @@ import org.junit.Test
 
 class ForegroundTrackerTest {
 
-    private val tracker = ForegroundTracker()
+    private val tracker = ForegroundTracker(isHome = { it == "home" })
     private val log = ArrayList<ForegroundTracker.Event>()
     private var clock = 0L
 
@@ -131,6 +131,52 @@ class ForegroundTrackerTest {
         assertEquals(setOf("home"), onScreen())
     }
 
+    /** Paused by a dialog, back in front, then its process dies: it stops without pausing. */
+    private fun dieAfterADialog() = poll(
+        ACTIVITY_RESUMED to "shop/Main",
+        ACTIVITY_PAUSED to "shop/Main",
+        ACTIVITY_RESUMED to "shop/Main",
+        ACTIVITY_STOPPED to "shop/Main",
+    )
+
+    @Test
+    fun appThatDiedIsGoneOnceTheHomeScreenIsUp() {
+        dieAfterADialog()
+        poll(ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("home"), inView())
+        poll(ACTIVITY_PAUSED to "home/Launcher", ACTIVITY_RESUMED to "mail/Inbox", ACTIVITY_STOPPED to "home/Launcher")
+        assertEquals(setOf("mail"), inView())
+    }
+
+    @Test
+    fun appThatDiesWithTheHomeScreenAlreadyUpIsGone() {
+        poll(ACTIVITY_RESUMED to "shop/Main", ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_RESUMED to "home/Launcher", ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("home"), inView())
+    }
+
+    @Test
+    fun popUpWindowOverTheHomeScreenStaysOnScreen() {
+        poll(ACTIVITY_RESUMED to "shop/Main", ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("shop", "home"), onScreen())
+        dieAfterADialog()
+        poll(ACTIVITY_RESUMED to "shop/Main")
+        assertEquals(setOf("shop", "home"), onScreen())
+    }
+
+    @Test
+    fun aSecondWindowOfAnActivityStaysOnScreenAwayFromHome() {
+        poll(ACTIVITY_RESUMED to "shop/Main", ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "shop/Main")
+        poll(ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("shop"), onScreen())
+        // Going home pauses it first; it is in view until it stops.
+        poll(ACTIVITY_PAUSED to "shop/Main", ACTIVITY_RESUMED to "home/Launcher")
+        assertEquals(setOf("home"), onScreen())
+        assertEquals(setOf("shop", "home"), inView())
+        poll(ACTIVITY_STOPPED to "shop/Main")
+        assertEquals(setOf("home"), inView())
+    }
+
     @Test
     fun screenOffEndsAnOverCount() {
         // Back from a dialog and then dead: the stop is charged to the pause
@@ -176,5 +222,19 @@ class ForegroundTrackerTest {
         refresh()
         refresh()
         assertEquals(emptySet<String>(), onScreen())
+    }
+
+    @Test
+    fun theActivitiesShowingAreToldApartFromTheRestOfTheApp() {
+        poll(
+            ForegroundTracker.ACTIVITY_RESUMED to "phone/Settings",
+            ForegroundTracker.ACTIVITY_PAUSED to "phone/Settings",
+            ForegroundTracker.ACTIVITY_RESUMED to "phone/EmergencyDialer",
+        )
+        assertEquals(setOf("Settings", "EmergencyDialer"), tracker.visibleClasses("phone"))
+        assertEquals(setOf("EmergencyDialer"), tracker.resumedClasses("phone"))
+
+        poll(ForegroundTracker.ACTIVITY_STOPPED to "phone/Settings")
+        assertEquals(setOf("EmergencyDialer"), tracker.visibleClasses("phone"))
     }
 }

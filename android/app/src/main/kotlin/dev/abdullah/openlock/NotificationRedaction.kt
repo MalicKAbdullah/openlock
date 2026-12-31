@@ -54,6 +54,43 @@ object NotificationRedaction {
         return true
     }
 
+    /** What becomes of a notification that Lend mode hides the app of. */
+    enum class Hiding {
+        /** It stays as posted: a call, an alarm, an ongoing item. */
+        LEAVE,
+
+        /** Cancelled and counted in the redacted notice. */
+        REPLACE,
+
+        /**
+         * A group's summary, which can repeat what its notifications say:
+         * cancelled, and not counted beside them.
+         */
+        CANCEL,
+    }
+
+    fun hidingWhileLent(
+        isOngoing: Boolean,
+        isForegroundService: Boolean,
+        isGroupSummary: Boolean,
+        isMediaSession: Boolean,
+        category: String?,
+    ): Hiding {
+        val content = shouldRedact(
+            hideEnabledForApp = true,
+            isOngoing = isOngoing,
+            isForegroundService = isForegroundService,
+            isGroupSummary = false,
+            isMediaSession = isMediaSession,
+            category = category,
+        )
+        return when {
+            !content -> Hiding.LEAVE
+            isGroupSummary -> Hiding.CANCEL
+            else -> Hiding.REPLACE
+        }
+    }
+
     /**
      * The redacted replacement text, e.g. "WhatsApp · 2 new notifications".
      * Carries only the app's own label and how many of its notifications are

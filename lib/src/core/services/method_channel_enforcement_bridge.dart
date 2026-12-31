@@ -10,6 +10,8 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
   MethodChannelEnforcementBridge() {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
+        case 'left':
+          _left.add(null);
         case 'newAppsLocked':
           _newAppLocks.add(null);
         case 'intrudersChanged':
@@ -22,9 +24,14 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
 
   static const MethodChannel _channel = MethodChannel('openlock/enforcement');
 
+  final StreamController<void> _left = StreamController.broadcast();
+
   final StreamController<void> _newAppLocks = StreamController.broadcast();
 
   final StreamController<void> _intruderChanges = StreamController.broadcast();
+
+  @override
+  Stream<void> get left => _left.stream;
 
   @override
   Stream<void> get newAppLocks => _newAppLocks.stream;
@@ -116,6 +123,7 @@ final class MethodChannelEnforcementBridge implements IEnforcementBridge {
       screenGuardAccess: raw['screenGuardAccess'] == true,
       batteryExempt: raw['batteryExempt'] == true,
       serviceRunning: raw['serviceRunning'] == true,
+      lending: raw['lending'] == true,
     );
   }
 
