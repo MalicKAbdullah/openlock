@@ -156,12 +156,6 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- Draws with Skia. Impeller's Vulkan backend stalls on recent
-             Adreno GPUs (flutter/flutter#193391, #180958), and a release
-             build has no other way to leave that backend. -->
-        <meta-data
-            android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="false" />
     </application>
 
     <queries>

@@ -1,1 +1,1 @@
-- Smoother scrolling and page changes on phones with recent Qualcomm graphics, such as the Galaxy S26 Ultra
+- Locking or unlocking an app in the list is smoother.
