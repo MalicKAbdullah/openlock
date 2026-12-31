@@ -131,7 +131,7 @@ class OpenLockMonitorService : Service() {
         super.onCreate()
         store = ConfigStore.get(this)
         usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        tracker = ForegroundTracker()
+        tracker = ForegroundTracker(isHome = { it in EssentialApps.of(this).homes })
         overlay = LockOverlay(this)
         LockSession.unlockListeners += onUnlocked
         registerReceiver(

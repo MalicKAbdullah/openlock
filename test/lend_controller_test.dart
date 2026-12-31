@@ -36,6 +36,7 @@ void main() {
         clockProvider.overrideWithValue(FakeClock(DateTime(2026, 12, 31))),
         enforcementBridgeProvider.overrideWithValue(enforcement),
         lendBridgeProvider.overrideWithValue(lend),
+        keyDerivationProvider.overrideWithValue(const FakeKeyDerivation()),
         biometricAuthProvider.overrideWithValue(FakeBiometricAuth()),
       ],
     );
